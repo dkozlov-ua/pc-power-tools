@@ -317,6 +317,97 @@ namespace PcPowerCtl.Tests
             Assert.Equal("usbc", _rig.Runner.Ran.Last().Environment!["PCPOWERCTL_POWER_SOURCE"]);
         }
 
+        private PowerController Rechecking() =>
+            new(_rig.Settings, _rig.Reader, _rig.Runner, _rig.Hub, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100));
+
+        private int Detections() => _rig.Runner.Commands.Count(c => c == "detect");
+
+        [Fact]
+        public async Task A_charger_swap_on_line_power_is_found_without_a_status_change()
+        {
+            // A barrel adapter plugged in beside a USB-C monitor: still line power, so Windows says nothing.
+            _rig.Settings.TryUpdate(s => { s.SourceDetectionCommand = "detect"; s.UsbCProfileId = "silent"; });
+            string charger = "ac";
+            _rig.Runner.Answer = command => Task.FromResult(command == "detect" ? FakeRunner.Ok(charger) : FakeRunner.Ok());
+            using PowerController controller = Rechecking();
+            await controller.StartAsync(applyProfile: true);
+            Assert.Equal("perf", _rig.Settings.Current.ActiveProfileId);
+
+            charger = "usbc";
+
+            Eventually.True(() => _rig.Settings.Current.ActiveProfileId == "silent" && _rig.Runner.Commands.Contains("silent-1"), "the switch to Silent");
+            Assert.Equal(PowerSource.UsbC, controller.Source);
+            Assert.Equal("power-source", _rig.Runner.Ran.Last(r => r.Command == "silent-1").Environment!["PCPOWERCTL_REASON"]);
+            Assert.Equal(("Power source: USB-C", "Switching to Silent."), Assert.Single(_rig.Notifier.Shown));
+
+            charger = "ac";
+            Eventually.True(() => _rig.Settings.Current.ActiveProfileId == "perf", "the switch back to Performance");
+            Thread.Sleep(400);
+            Assert.Equal(1, _rig.Runner.Commands.Count(c => c == "silent-1")); // each change acted on once
+        }
+
+        [Fact]
+        public async Task Re_checks_find_nothing_new_and_do_nothing()
+        {
+            _rig.Settings.TryUpdate(s => s.SourceDetectionCommand = "detect");
+            _rig.Runner.Answer = command => Task.FromResult(command == "detect" ? FakeRunner.Ok("ac") : FakeRunner.Ok());
+            using PowerController controller = Rechecking();
+            await controller.StartAsync(applyProfile: true);
+            int states = 0;
+            controller.StateChanged += () => Interlocked.Increment(ref states);
+
+            Eventually.True(() => Detections() >= 4, "a few re-checks");
+
+            Assert.Equal(["perf-1", "perf-2"], _rig.Runner.Commands.Where(c => c != "detect"));
+            Assert.Empty(_rig.Notifier.Shown);
+            Assert.Equal(0, Volatile.Read(ref states));
+        }
+
+        [Fact]
+        public async Task Nothing_is_re_checked_without_a_detection_command()
+        {
+            using PowerController controller = Rechecking();
+            await controller.StartAsync(applyProfile: false);
+
+            Thread.Sleep(400);
+
+            Assert.Empty(_rig.Runner.Ran);
+        }
+
+        [Fact]
+        public async Task Nothing_is_re_checked_on_battery()
+        {
+            // Windows reports the next plug-in itself; the detection command only runs on line power anyway.
+            _rig.Settings.TryUpdate(s => s.SourceDetectionCommand = "detect");
+            _rig.Line.IsOnline = false;
+            using PowerController controller = Rechecking();
+            await controller.StartAsync(applyProfile: false);
+
+            Thread.Sleep(400);
+
+            Assert.Equal(0, Detections());
+        }
+
+        [Fact]
+        public async Task A_re_check_and_a_status_change_at_once_apply_the_change_once()
+        {
+            _rig.Settings.TryUpdate(s => { s.SourceDetectionCommand = "detect"; s.UsbCProfileId = "silent"; });
+            string charger = "ac";
+            _rig.Runner.Answer = async command =>
+            {
+                if (command != "detect") return FakeRunner.Ok();
+                await Task.Delay(30);
+                return FakeRunner.Ok(charger);
+            };
+            await _rig.Controller.StartAsync(applyProfile: false);
+
+            charger = "usbc";
+            await Task.WhenAll(_rig.Controller.CheckSourceAsync(), _rig.Controller.CheckSourceAsync(), _rig.Controller.CheckSourceAsync());
+
+            Assert.Equal(["silent-1"], _rig.Runner.Commands.Where(c => c != "detect"));
+            Assert.Single(_rig.Notifier.Shown);
+        }
+
         [Fact]
         public async Task A_failing_notifier_does_not_stop_the_switch()
         {

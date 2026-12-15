@@ -147,6 +147,11 @@ detection command** under *Power source*. It runs when the PC is on line power a
 or `usbc` (or `battery`) as its first line. Until you set one, line power is always the AC
 adapter, and *On USB-C* can't be linked. *Detect* runs it at once and shows what it said.
 
+It runs when Windows reports a power change, and also every 30 seconds while the PC is on line
+power: swapping one charger for another without unplugging both (plugging the AC adapter in
+beside a USB-C monitor) changes nothing Windows reports, so a switch like that is found within
+30 seconds. Keep the command quick; a failing one is logged once, not every 30 seconds.
+
 A detection command is usually a short script around your vendor's tool, for example:
 
 ```powershell

@@ -138,7 +138,10 @@ Projects: `PcPowerCtl.Core` (all logic, no UI) → `PcPowerCtl.Service` (the ser
   applies the linked profile. A manual choice (`ApplyReason.Manual`: the window, the tray menu)
   also relinks the current source to it, as G-Helper does, unless the source is not read yet or
   its detection failed; a `--profile-set`/`--profile-set-for` choice holds only until the next source change. A wake
-  from sleep re-applies nothing unless the source changed.
+  from sleep re-applies nothing unless the source changed. A charger swap on line power raises no
+  status change, so while on line power with a detection command the source is also re-read every
+  30 s (`DefaultRecheckInterval`; 1 s under the simulator); reading and comparing are one step
+  under the source gate, so concurrent looks never apply one change twice.
 - **`PowerSourceReader`**: battery vs line power from `GetSystemPowerStatus`; on line power the
   optional user detection command decides AC vs USB-C (Windows has no generic API for that:
   `IOCTL_BATTERY_QUERY_INFORMATION`/`BatteryChargingSource` is unsupported on the machines tried).

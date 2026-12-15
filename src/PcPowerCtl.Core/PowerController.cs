@@ -55,10 +55,16 @@ namespace PcPowerCtl.Core
     /// in G-Helper; one from <c>--profile-set</c> only holds until the source next changes. A
     /// wake from sleep is a status change like any other: it applies nothing unless the source
     /// changed meanwhile.
+    ///
+    /// Swapping one charger for another while the PC stays on line power (a barrel adapter
+    /// plugged in beside a USB-C monitor, say) changes nothing Windows reports, so no status
+    /// change comes. While on line power with a detection command, the source is therefore also
+    /// looked at again every <see cref="DefaultRecheckInterval"/>, and a change is acted on the same way.
     /// </summary>
     public sealed class PowerController : IDisposable
     {
         internal static readonly TimeSpan DefaultSettleDelay = TimeSpan.FromSeconds(2);
+        internal static readonly TimeSpan DefaultRecheckInterval = TimeSpan.FromSeconds(30);
 
         private readonly SettingsStore _settings;
         private readonly PowerSourceReader _reader;
@@ -66,6 +72,9 @@ namespace PcPowerCtl.Core
         private readonly INotifier _notifier;
         private readonly TimeSpan _settleDelay;
         private readonly Timer _settleTimer;
+        private readonly TimeSpan _recheckInterval;
+        private readonly Timer _recheckTimer;
+        private int _disposed;
         private readonly SemaphoreSlim _applyGate = new(1, 1);
         private readonly SemaphoreSlim _sourceGate = new(1, 1);
         private CancellationTokenSource? _latestApply;
@@ -75,7 +84,7 @@ namespace PcPowerCtl.Core
         private string? _sourceProblem;
 
         public PowerController(SettingsStore settings, PowerSourceReader reader, ICommandRunner runner, INotifier notifier,
-            TimeSpan? settleDelay = null)
+            TimeSpan? settleDelay = null, TimeSpan? recheckInterval = null)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _reader = reader ?? throw new ArgumentNullException(nameof(reader));
@@ -83,6 +92,8 @@ namespace PcPowerCtl.Core
             _notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
             _settleDelay = settleDelay ?? DefaultSettleDelay;
             _settleTimer = new Timer(_ => OnSettled(), null, Timeout.Infinite, Timeout.Infinite);
+            _recheckInterval = recheckInterval ?? DefaultRecheckInterval;
+            _recheckTimer = new Timer(_ => OnRecheck(), null, Timeout.Infinite, Timeout.Infinite);
         }
 
         /// <summary>The source, the status or the problem changed. Raised on any thread.</summary>
@@ -109,8 +120,9 @@ namespace PcPowerCtl.Core
         /// </summary>
         public async Task StartAsync(bool applyProfile)
         {
-            PowerSourceReading reading = await ReadSourceAsync().ConfigureAwait(false);
+            PowerSourceReading reading = (await ReadSourceAsync().ConfigureAwait(false)).Reading;
             Log.Info($"PowerController: started on {PowerSourceText.Describe(reading.Source)}.");
+            ScheduleRecheck();
             if (!applyProfile) return;
 
             AppSettings settings = _settings.Current;
@@ -134,13 +146,49 @@ namespace PcPowerCtl.Core
         }
 
         /// <summary>
+        /// One-shot, rescheduled once each look is done: a slow detection command or a long
+        /// apply never makes looks pile up.
+        /// </summary>
+        private void ScheduleRecheck()
+        {
+            if (Volatile.Read(ref _disposed) != 0) return;
+            try
+            {
+                _recheckTimer.Change(_recheckInterval, Timeout.InfiniteTimeSpan);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        private async void OnRecheck()
+        {
+            try
+            {
+                // On battery Windows reports the next plug-in itself; without a detection command
+                // line power is always AC. Only a charger swap on line power goes unreported.
+                if (Source is PowerSource.Ac or PowerSource.UsbC && _settings.Current.CanDetectUsbC)
+                    await CheckSourceAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"PowerController: looking at the power source again failed: {ex}");
+            }
+            finally
+            {
+                ScheduleRecheck();
+            }
+        }
+
+        /// <summary>
         /// Reads the power source; if it changed, tells the user and applies the profile linked
         /// to the new one. Returns what was read.
         /// </summary>
         public async Task<PowerSourceReading> CheckSourceAsync()
         {
-            PowerSource? previous = Source;
-            PowerSourceReading reading = await ReadSourceAsync().ConfigureAwait(false);
+            // The source before and after come from one read, so two looks at once (a re-check,
+            // a status change, Detect) never both see the same change and apply it twice.
+            var (previous, reading) = await ReadSourceAsync().ConfigureAwait(false);
             if (previous == null || previous == reading.Source) return reading;
 
             AppSettings settings = _settings.Current;
@@ -161,15 +209,20 @@ namespace PcPowerCtl.Core
             return reading;
         }
 
-        private async Task<PowerSourceReading> ReadSourceAsync()
+        /// <summary>Reads the source; returns it with the one seen before this read.</summary>
+        private async Task<(PowerSource? Previous, PowerSourceReading Reading)> ReadSourceAsync()
         {
             await _sourceGate.WaitAsync().ConfigureAwait(false);
+            PowerSource? previous;
             PowerSourceReading reading;
+            bool changed;
             try
             {
                 reading = await _reader.ReadAsync().ConfigureAwait(false);
                 lock (_sourceSync)
                 {
+                    previous = _source;
+                    changed = _source != reading.Source || _sourceProblem != reading.Problem;
                     _source = reading.Source;
                     _sourceProblem = reading.Problem;
                 }
@@ -178,8 +231,9 @@ namespace PcPowerCtl.Core
             {
                 _sourceGate.Release();
             }
-            RaiseStateChanged();
-            return reading;
+            // A re-check that finds nothing new raises nothing: the windows needn't redraw every 30 s.
+            if (changed || previous == null) RaiseStateChanged();
+            return (previous, reading);
         }
 
         /// <summary>Makes <paramref name="profileId"/> the active profile and runs its commands.</summary>
@@ -307,6 +361,8 @@ namespace PcPowerCtl.Core
 
         public void Dispose()
         {
+            Volatile.Write(ref _disposed, 1);
+            _recheckTimer.Dispose();
             _settleTimer.Dispose();
             _applyGate.Dispose();
             _sourceGate.Dispose();

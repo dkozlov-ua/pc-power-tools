@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PcPowerCtl.Core
@@ -52,6 +53,10 @@ namespace PcPowerCtl.Core
 
         internal static readonly TimeSpan DetectionTimeout = TimeSpan.FromSeconds(15);
 
+        // The last problem logged: the controller looks again every 30 s on line power, and a
+        // command that keeps failing the same way is logged once, not twice a minute.
+        private string? _loggedProblem;
+
         public async Task<PowerSourceReading> ReadAsync()
         {
             if (!line.IsOnline) return new PowerSourceReading(PowerSource.Battery, null);
@@ -64,19 +69,26 @@ namespace PcPowerCtl.Core
                 new Dictionary<string, string> { ["PCPOWERCTL_REASON"] = "detect" }, elevated).ConfigureAwait(false);
             if (!result.Succeeded)
             {
-                Log.Error($"PowerSourceReader: the detection command {result.Describe()}. Output: {result.Output}");
-                return new PowerSourceReading(PowerSource.Ac, $"The detection command {result.Describe()}; counted as AC.");
+                string problem = $"The detection command {result.Describe()}; counted as AC.";
+                LogOnce(problem, $"PowerSourceReader: the detection command {result.Describe()}. Output: {result.Output}");
+                return new PowerSourceReading(PowerSource.Ac, problem);
             }
 
             PowerSource? parsed = ParseDetectionOutput(result.Output);
             if (parsed == null)
             {
                 string first = FirstLine(result.Output);
-                Log.Error($"PowerSourceReader: the detection command printed '{first}', not ac, usbc or battery.");
-                return new PowerSourceReading(PowerSource.Ac,
-                    $"The detection command printed '{Shorten(first)}', not ac or usbc; counted as AC.");
+                string problem = $"The detection command printed '{Shorten(first)}', not ac or usbc; counted as AC.";
+                LogOnce(problem, $"PowerSourceReader: the detection command printed '{first}', not ac, usbc or battery.");
+                return new PowerSourceReading(PowerSource.Ac, problem);
             }
+            if (Interlocked.Exchange(ref _loggedProblem, null) != null) Log.Info("PowerSourceReader: the detection command works again.");
             return new PowerSourceReading(parsed.Value, null);
+        }
+
+        private void LogOnce(string problem, string message)
+        {
+            if (Interlocked.Exchange(ref _loggedProblem, problem) != problem) Log.Error(message);
         }
 
         /// <summary>The source a detection command's first non-empty line names, case and spaces ignored; null for anything else.</summary>

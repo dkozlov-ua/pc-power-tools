@@ -27,6 +27,23 @@ namespace PcPowerCtl.Tests
         }
 
         [Fact]
+        public async Task A_command_that_keeps_failing_says_so_every_time()
+        {
+            // Logged once (the controller looks every 30 s), but every reading still carries the problem.
+            _command = "detect";
+            _runner.Answer = _ => Task.FromResult(FakeRunner.Exit(1));
+            PowerSourceReader reader = Reader();
+
+            for (int i = 0; i < 3; i++)
+                Assert.Equal("The detection command exited with code 1; counted as AC.", (await reader.ReadAsync()).Problem);
+
+            _runner.Answer = _ => Task.FromResult(FakeRunner.Ok("usbc"));
+            PowerSourceReading fixedReading = await reader.ReadAsync();
+            Assert.Equal(PowerSource.UsbC, fixedReading.Source);
+            Assert.Null(fixedReading.Problem);
+        }
+
+        [Fact]
         public async Task Without_a_detection_command_line_power_is_ac()
         {
             PowerSourceReading reading = await Reader().ReadAsync();

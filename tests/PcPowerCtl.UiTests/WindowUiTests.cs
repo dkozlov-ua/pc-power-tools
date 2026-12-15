@@ -198,6 +198,27 @@ public sealed class WindowUiTests : IDisposable
     }
 
     [Fact]
+    public void A_charger_swap_on_line_power_is_found_without_a_power_event()
+    {
+        // Line power throughout, so the simulator raises nothing: only the periodic look finds it.
+        string charger = Path.Combine(_app.Work, "charger.txt");
+        File.WriteAllText(charger, "ac");
+        _app.SeedProfiles(s =>
+        {
+            s["SourceDetectionCommand"] = $"type \"{charger}\"";
+            s["UsbCProfileId"] = "silent";
+        });
+        var window = _app.Start()!;
+        _app.RanExactly("perf startup ac", "perf-2 startup ac");
+
+        File.WriteAllText(charger, "usbc");
+
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent power-source usbc");
+        window.HasText("PowerSource", "USB-C");
+        Assert.Contains("Notification: Power source: USB-C | Switching to Silent.", _app.Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Start_with_windows_writes_the_run_value()
     {
         _app.SeedProfiles();

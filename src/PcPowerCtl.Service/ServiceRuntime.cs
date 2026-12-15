@@ -44,7 +44,8 @@ namespace PcPowerCtl.Service
             });
             var notifications = new NotificationHub();
             _controller = new PowerController(_settings, reader, runner, notifications,
-                simulator != null ? TimeSpan.FromMilliseconds(300) : null);
+                simulator != null ? TimeSpan.FromMilliseconds(300) : null,
+                simulator != null ? TimeSpan.FromSeconds(1) : null);
             _core = new ServiceCore(_settings, _controller, notifications, contexts, AppPaths.DataDir, AppPaths.ScriptsDir);
             if (pipeName != null) _server = new ServiceServer(_core, pipeName, Version, fixedRights);
         }

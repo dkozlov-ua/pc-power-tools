@@ -105,7 +105,7 @@
                                    AutomationProperties.AutomationId="DetectionWarning" />
                         <TextBlock Style="{StaticResource Detail}" Margin="0,4,0,0"
                                    Visibility="{Binding IsChecked, ElementName=DetectionInfo, Converter={StaticResource BoolToVisibility}}"
-                                   Text="Optional. Windows only tells line power from battery. On line power this runs and prints ac or usbc; without it, line power is AC."
+                                   Text="Optional. Windows only tells line power from battery. On line power this runs and prints ac or usbc; without it, line power is AC. It runs at each power change and every 30 s on line power, which catches a charger swapped without a power change."
                                    AutomationProperties.AutomationId="DetectionHelp" />
                         <TextBlock Text="{Binding SourceProblem}" Style="{StaticResource Caution}" Margin="0,4,0,0"
                                    Visibility="{Binding HasSourceProblem, Converter={StaticResource BoolToVisibility}}"
