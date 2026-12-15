@@ -1,0 +1,86 @@
+using System;
+using System.IO;
+using PcPowerCtl.Core;
+using PcPowerCtl.Services;
+using Xunit;
+
+namespace PcPowerCtl.Tests
+{
+    /// <summary>
+    /// installer\PcPowerCtl.iss names things the app defines - the mutexes it waits on, the
+    /// service it registers, the switch the update passes it, the Start with Windows value it
+    /// removes - in Inno Setup's Pascal, where nothing checks them against the C#. These pin the
+    /// two together, so a rename on one side cannot silently break an update or an uninstall.
+    /// </summary>
+    public sealed class InstallerScriptTests
+    {
+        private static readonly string Script =
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PcPowerCtl.iss"));
+
+        [Fact]
+        public void WaitsOnTheAppsSingleInstanceMutexes()
+        {
+            Assert.Contains($"InstanceMutex = '{Program.SingleInstanceMutexName}';", Script);
+            Assert.Contains($"AdminMutex = '{Program.AdminMutexName}';", Script);
+        }
+
+        [Fact]
+        public void RegistersTheServiceAndWaitsForItsProcess()
+        {
+            Assert.Contains($"ServiceName = '{ServiceProtocol.ServiceName}';", Script);
+            Assert.Contains($"ServiceMutex = '{ServiceProtocol.ProcessMutexName}';", Script);
+            Assert.Contains("ServiceExe = 'PcPowerCtl.Service.exe';", Script);
+        }
+
+        [Fact]
+        public void RelaunchesTheWindowAsTheUserNotElevated()
+        {
+            foreach (string line in Script.Split('\n'))
+            {
+                if (line.StartsWith("Filename: \"{app}\\PcPowerCtl.exe\"", StringComparison.Ordinal))
+                    Assert.Contains("runasoriginaluser", line, StringComparison.Ordinal);
+            }
+        }
+
+        [Fact]
+        public void ReadsTheRelaunchSwitchTheUpdatePasses()
+        {
+            // "/relaunch=1" is Inno Setup's {param:relaunch}.
+            string name = UpdateService.RelaunchSwitch.TrimStart('/').Split('=')[0];
+            Assert.Equal("/relaunch=1", UpdateService.RelaunchSwitch);
+            Assert.Contains($"{{param:{name}|0}}') = '1'", Script);
+        }
+
+        [Fact]
+        public void RemovesTheStartWithWindowsValueTheAppWrites()
+        {
+            Assert.Contains($"RunKey = '{StartupManager.RegistryPath}';", Script);
+            Assert.Contains($"RunValue = '{StartupManager.AppName}';", Script);
+        }
+
+        [Fact]
+        public void InstallsForTheMachineIntoTheFixedFolder()
+        {
+            // Program Files, where only administrators can change what the service runs. The Run
+            // value and the Start menu shortcut point into this folder, and every update must
+            // land in the same one.
+            Assert.Contains("PrivilegesRequired=admin", Script);
+            Assert.Contains(@"DefaultDirName={autopf}\PcPowerCtl", Script);
+            Assert.Contains("DisableDirPage=yes", Script);
+        }
+
+        [Fact]
+        public void NamesTheSetupTheUpdateLooksFor()
+        {
+            Assert.Equal("PcPowerCtl-1.2.3-setup.exe", UpdateService.PackageFileName(new Version(1, 2, 3)));
+            Assert.Contains("OutputBaseFilename=PcPowerCtl-{#Version}-setup", Script);
+        }
+
+        [Fact]
+        public void IsAscii()
+        {
+            // ISCC reads a BOM-less script in the ANSI codepage.
+            Assert.DoesNotContain(Script, c => c > 127);
+        }
+    }
+}

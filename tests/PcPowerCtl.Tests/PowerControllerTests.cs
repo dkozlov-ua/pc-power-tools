@@ -1,0 +1,263 @@
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using PcPowerCtl.Core;
+using Xunit;
+
+namespace PcPowerCtl.Tests
+{
+    public sealed class PowerControllerTests : IDisposable
+    {
+        private readonly Rig _rig = new();
+
+        public void Dispose() => _rig.Dispose();
+
+        [Fact]
+        public async Task Startup_applies_the_profile_linked_to_the_power_source()
+        {
+            await _rig.Controller.StartAsync(applyProfile: true);
+
+            Assert.Equal(PowerSource.Ac, _rig.Controller.Source);
+            Assert.Equal("perf", _rig.Settings.Current.ActiveProfileId);
+            // Blank commands are skipped; the rest run in order, each with its own timeout.
+            Assert.Equal(["perf-1", "perf-2"], _rig.Runner.Commands);
+            Assert.Equal(TimeSpan.FromSeconds(30), _rig.Runner.Ran.First().Timeout);
+            Assert.Empty(_rig.Notifier.Shown);
+            Assert.False(_rig.Controller.Status.IsError);
+        }
+
+        [Fact]
+        public async Task Startup_with_no_linked_profile_applies_the_last_active_one()
+        {
+            _rig.Settings.TryUpdate(s => { s.AcProfileId = null; s.ActiveProfileId = "silent"; });
+
+            await _rig.Controller.StartAsync(applyProfile: true);
+
+            Assert.Equal(["silent-1"], _rig.Runner.Commands);
+        }
+
+        [Fact]
+        public async Task Startup_for_a_profile_set_launch_applies_nothing()
+        {
+            await _rig.Controller.StartAsync(applyProfile: false);
+
+            Assert.Equal(PowerSource.Ac, _rig.Controller.Source);
+            Assert.Empty(_rig.Runner.Ran);
+        }
+
+        [Fact]
+        public async Task Commands_see_the_profile_the_source_and_why()
+        {
+            _rig.Line.IsOnline = false;
+            await _rig.Controller.StartAsync(applyProfile: true);
+
+            var environment = _rig.Runner.Ran.Single().Environment!;
+            Assert.Equal("Silent", environment["PCPOWERCTL_PROFILE_NAME"]);
+            Assert.Equal("battery", environment["PCPOWERCTL_POWER_SOURCE"]);
+            Assert.Equal("startup", environment["PCPOWERCTL_REASON"]);
+        }
+
+        [Fact]
+        public async Task A_failing_command_stops_the_profile_and_notifies()
+        {
+            _rig.Runner.Answer = command => Task.FromResult(command == "perf-1" ? FakeRunner.Exit(2) : FakeRunner.Ok());
+
+            ApplyResult result = await _rig.Controller.ApplyAsync("perf", ApplyReason.Manual);
+
+            Assert.Equal(ApplyOutcome.Failed, result.Outcome);
+            Assert.Equal(["perf-1"], _rig.Runner.Commands);
+            Assert.True(_rig.Controller.Status.IsError);
+            Assert.Contains("command 1 of 2 exited with code 2", _rig.Controller.Status.Message, StringComparison.Ordinal);
+            var (title, text) = Assert.Single(_rig.Notifier.Shown);
+            Assert.Equal("Performance: a command failed", title);
+            Assert.Contains("skipped", text, StringComparison.Ordinal);
+            // The choice holds even though its commands failed.
+            Assert.Equal("perf", _rig.Settings.Current.ActiveProfileId);
+        }
+
+        [Fact]
+        public async Task A_timed_out_command_fails_the_profile_too()
+        {
+            _rig.Runner.Answer = _ => Task.FromResult(FakeRunner.Timeout());
+
+            ApplyResult result = await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
+
+            Assert.Equal(ApplyOutcome.Failed, result.Outcome);
+            Assert.Contains("did not finish", result.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task An_unknown_profile_runs_nothing()
+        {
+            ApplyResult result = await _rig.Controller.ApplyAsync("nope", ApplyReason.CommandLine);
+
+            Assert.Equal(ApplyOutcome.UnknownProfile, result.Outcome);
+            Assert.Empty(_rig.Runner.Ran);
+        }
+
+        [Fact]
+        public async Task A_profile_with_no_commands_just_becomes_active()
+        {
+            _rig.Settings.TryUpdate(s => s.Profiles[0].Steps.Clear());
+
+            ApplyResult result = await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
+
+            Assert.Equal(ApplyOutcome.Succeeded, result.Outcome);
+            Assert.Equal("silent", _rig.Settings.Current.ActiveProfileId);
+            Assert.Contains("no commands", _rig.Controller.Status.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task A_newer_choice_skips_the_rest_of_the_older_one()
+        {
+            var firstCommand = new TaskCompletionSource<CommandResult>();
+            var firstStarted = new TaskCompletionSource();
+            _rig.Runner.Answer = command =>
+            {
+                if (command != "perf-1") return Task.FromResult(FakeRunner.Ok());
+                firstStarted.TrySetResult();
+                return firstCommand.Task;
+            };
+
+            Task<ApplyResult> older = _rig.Controller.ApplyAsync("perf", ApplyReason.Manual);
+            await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Task<ApplyResult> newer = _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
+            Assert.Equal("silent", _rig.Settings.Current.ActiveProfileId); // at once
+            firstCommand.SetResult(FakeRunner.Ok());
+
+            Assert.Equal(ApplyOutcome.Superseded, (await older).Outcome);
+            Assert.Equal(ApplyOutcome.Succeeded, (await newer).Outcome);
+            Assert.Equal(["perf-1", "silent-1"], _rig.Runner.Commands); // perf-2 skipped, never interleaved
+        }
+
+        [Fact]
+        public async Task A_power_source_change_notifies_and_switches_to_the_linked_profile()
+        {
+            await _rig.Controller.StartAsync(applyProfile: true);
+            _rig.Runner.Ran.Clear();
+
+            _rig.Line.IsOnline = false;
+            _rig.Controller.PowerStatusChanged();
+
+            Eventually.True(() => _rig.Settings.Current.ActiveProfileId == "silent" && _rig.Runner.Ran.Count == 1, "the switch to Silent");
+            Assert.Equal(PowerSource.Battery, _rig.Controller.Source);
+            Assert.Equal("power-source", _rig.Runner.Ran.Single().Environment!["PCPOWERCTL_REASON"]);
+            var (title, text) = Assert.Single(_rig.Notifier.Shown);
+            Assert.Equal("Power source: Battery", title);
+            Assert.Equal("Switching to Silent.", text);
+        }
+
+        [Fact]
+        public async Task Power_status_changes_settle_before_anything_happens()
+        {
+            await _rig.Controller.StartAsync(applyProfile: true);
+            _rig.Runner.Ran.Clear();
+
+            // A charger flapping: off, on, off within the settle delay is one change, to battery.
+            _rig.Line.IsOnline = false;
+            _rig.Controller.PowerStatusChanged();
+            _rig.Line.IsOnline = true;
+            _rig.Controller.PowerStatusChanged();
+            _rig.Line.IsOnline = false;
+            _rig.Controller.PowerStatusChanged();
+
+            Eventually.True(() => _rig.Runner.Ran.Count == 1, "one switch");
+            Thread.Sleep(300);
+            Assert.Single(_rig.Runner.Ran);
+            Assert.Single(_rig.Notifier.Shown);
+        }
+
+        [Fact]
+        public async Task A_status_change_with_the_same_source_does_nothing()
+        {
+            await _rig.Controller.StartAsync(applyProfile: true);
+            _rig.Runner.Ran.Clear();
+
+            await _rig.Controller.CheckSourceAsync();
+
+            Assert.Empty(_rig.Runner.Ran);
+            Assert.Empty(_rig.Notifier.Shown);
+        }
+
+        [Fact]
+        public async Task A_manual_choice_holds_until_the_source_changes()
+        {
+            await _rig.Controller.StartAsync(applyProfile: true);
+            await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
+            await _rig.Controller.CheckSourceAsync(); // still AC
+            Assert.Equal("silent", _rig.Settings.Current.ActiveProfileId);
+
+            _rig.Line.IsOnline = false;
+            await _rig.Controller.CheckSourceAsync();
+            _rig.Line.IsOnline = true;
+            await _rig.Controller.CheckSourceAsync();
+
+            Assert.Equal("perf", _rig.Settings.Current.ActiveProfileId);
+        }
+
+        [Fact]
+        public async Task A_source_with_no_linked_profile_keeps_the_active_one_and_says_so()
+        {
+            _rig.Settings.TryUpdate(s => s.BatteryProfileId = null);
+            await _rig.Controller.StartAsync(applyProfile: true);
+            _rig.Runner.Ran.Clear();
+
+            _rig.Line.IsOnline = false;
+            await _rig.Controller.CheckSourceAsync();
+
+            Assert.Empty(_rig.Runner.Ran);
+            Assert.Equal("perf", _rig.Settings.Current.ActiveProfileId);
+            Assert.Equal(("Power source: Battery", "No profile is linked to it; Performance stays on."), Assert.Single(_rig.Notifier.Shown));
+        }
+
+        [Fact]
+        public async Task Turning_notifications_off_silences_source_changes_but_not_failures()
+        {
+            _rig.Settings.TryUpdate(s => s.NotifyOnSourceChange = false);
+            await _rig.Controller.StartAsync(applyProfile: true);
+            _rig.Runner.Answer = _ => Task.FromResult(FakeRunner.Exit(1));
+
+            _rig.Line.IsOnline = false;
+            await _rig.Controller.CheckSourceAsync();
+
+            Assert.Equal("Silent: a command failed", Assert.Single(_rig.Notifier.Shown).Title);
+        }
+
+        [Fact]
+        public async Task A_usbc_charger_switches_to_the_usbc_profile()
+        {
+            _rig.Settings.TryUpdate(s => { s.SourceDetectionCommand = "detect"; s.UsbCProfileId = "silent"; });
+            string charger = "ac";
+            _rig.Runner.Answer = command => Task.FromResult(command == "detect" ? FakeRunner.Ok(charger) : FakeRunner.Ok());
+            await _rig.Controller.StartAsync(applyProfile: true);
+            Assert.Equal("perf", _rig.Settings.Current.ActiveProfileId);
+
+            charger = "usbc";
+            await _rig.Controller.CheckSourceAsync();
+
+            Assert.Equal(PowerSource.UsbC, _rig.Controller.Source);
+            Assert.Equal("silent", _rig.Settings.Current.ActiveProfileId);
+            Assert.Equal("Power source: USB-C", _rig.Notifier.Shown.Last().Title);
+            Assert.Equal("usbc", _rig.Runner.Ran.Last().Environment!["PCPOWERCTL_POWER_SOURCE"]);
+        }
+
+        [Fact]
+        public async Task A_failing_notifier_does_not_stop_the_switch()
+        {
+            var notifier = new ThrowingNotifier();
+            using var controller = new PowerController(_rig.Settings, _rig.Reader, _rig.Runner, notifier);
+            await controller.StartAsync(applyProfile: true);
+
+            _rig.Line.IsOnline = false;
+            await controller.CheckSourceAsync();
+
+            Assert.Equal("silent", _rig.Settings.Current.ActiveProfileId);
+        }
+
+        private sealed class ThrowingNotifier : INotifier
+        {
+            public void Notify(string title, string text) => throw new InvalidOperationException("no tray");
+        }
+    }
+}

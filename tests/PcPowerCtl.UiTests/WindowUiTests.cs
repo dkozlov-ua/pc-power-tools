@@ -1,0 +1,195 @@
+using System.Windows.Automation;
+using System.Text.Json.Nodes;
+using PcPowerCtl.UiTests.Support;
+
+namespace PcPowerCtl.UiTests;
+
+/// <summary>The flyout's controls, end to end: what each one saves and which commands then run.</summary>
+public sealed class WindowUiTests : IDisposable
+{
+    private readonly AppUnderTest _app = new();
+
+    public void Dispose() => _app.Dispose();
+
+    [Fact]
+    public void The_gear_opens_the_settings_beside_the_flyout_and_they_hide_together()
+    {
+        _app.SeedProfiles();
+        var window = _app.Start()!;
+        Assert.Null(window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "EditedProfile")));
+
+        var settings = AppUnderTest.OpenSettings(window);
+        System.Windows.Rect main = window.Current.BoundingRectangle, beside = settings.Current.BoundingRectangle;
+        Assert.True(beside.Right <= main.Left + 2 || beside.Left >= main.Right - 2, $"the settings ({beside}) cover the flyout ({main})");
+
+        // An explanation waits behind its (i).
+        Assert.Null(settings.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "DetectionHelp")));
+        settings.ById("DetectionInfo").SetChecked(true);
+        Assert.StartsWith("Optional.", settings.ById("DetectionHelp").Text(), StringComparison.Ordinal);
+
+        // Their own close hides only them; the flyout's hides both.
+        settings.ById("CloseSettings").Invoke();
+        Ui.Until(() => AppUnderTest.TryWindow("Settings", window) == null, "the settings to hide");
+        Assert.NotNull(_app.TryWindow());
+        AppUnderTest.OpenSettings(window);
+        window.ById("Close").Invoke();
+        Ui.Until(() => _app.TryWindow() == null && AppUnderTest.TryWindow("Settings") == null, "both flyouts to hide");
+    }
+
+    [Fact]
+    public void Starting_applies_the_profile_linked_to_the_power_source()
+    {
+        _app.SeedProfiles();
+        var window = _app.Start()!;
+
+        _app.RanExactly("perf startup ac", "perf-2 startup ac");
+        Ui.Until(() => window.ById("Profile_Performance").IsSelected(), "Performance to be chosen");
+        Assert.False(window.ById("Profile_Silent").IsSelected());
+        window.HasText("PowerSource", "AC adapter");
+        Ui.Until(() => window.ById("Status").Text().StartsWith("Performance applied at", StringComparison.Ordinal), "the status");
+    }
+
+    [Fact]
+    public void Choosing_a_profile_runs_its_commands()
+    {
+        _app.SeedProfiles();
+        var window = _app.Start()!;
+        _app.RanExactly("perf startup ac", "perf-2 startup ac");
+
+        window.ById("Profile_Silent").Select();
+
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent manual ac");
+        Ui.Until(() => _app.Settings()["ActiveProfileId"]?.GetValue<string>() == "silent", "Silent to be saved as active");
+        Assert.False(window.ById("Profile_Performance").IsSelected());
+    }
+
+    [Fact]
+    public void Unplugging_the_charger_switches_to_the_battery_profile_and_says_so()
+    {
+        _app.SeedProfiles();
+        var window = _app.Start()!;
+        _app.RanExactly("perf startup ac", "perf-2 startup ac");
+
+        _app.SetOnline(false);
+
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent power-source battery");
+        window.HasText("PowerSource", "Battery");
+        Ui.Until(() => window.ById("Profile_Silent").IsSelected(), "Silent to be chosen");
+        Assert.Contains("Notification: Power source: Battery | Switching to Silent.", _app.Log(), StringComparison.Ordinal);
+
+        _app.SetOnline(true);
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent power-source battery",
+            "perf power-source ac", "perf-2 power-source ac");
+    }
+
+    [Fact]
+    public void A_failing_command_stops_the_profile_and_shows_why()
+    {
+        _app.SeedProfiles(s => s["Profiles"]![1] = AppUnderTest.Profile("perf", "Performance", "#EF4444",
+            _app.Record("perf"), "exit /b 5", _app.Record("perf-never")));
+        var window = _app.Start()!;
+
+        Ui.Until(() => window.ById("Status").Text().Contains("command 2 of 3 exited with code 5", StringComparison.Ordinal),
+            "the failure to show");
+        _app.RanExactly("perf startup ac");
+        Assert.Contains("Notification: Performance: a command failed | Command 2 of 3 exited with code 5.", _app.Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Editing_a_profile_saves_its_name_colour_and_commands()
+    {
+        _app.SeedProfiles();
+        var window = _app.Start()!;
+        var settings = AppUnderTest.OpenSettings(window);
+
+        settings.ById("EditedProfile").Choose("Silent");
+        settings.ById("ProfileName").SetText("Quiet");
+        settings.ById("Swatch_#A855F7").Select();
+        settings.ById("AddStep").Invoke();
+        settings.ById("StepCommand_2").SetText(_app.Record("quiet-2"));
+        settings.ById("StepTimeout_2").SetText("7");
+
+        Ui.Until(() =>
+        {
+            JsonNode silent = _app.Settings()["Profiles"]![0]!;
+            return silent["Name"]?.GetValue<string>() == "Quiet" &&
+                   silent["Color"]?.GetValue<string>() == "#A855F7" &&
+                   silent["Steps"]![1]?["Command"]?.GetValue<string>() == _app.Record("quiet-2") &&
+                   silent["Steps"]![1]?["TimeoutSeconds"]?.GetValue<int>() == 7;
+        }, "the edited profile to be saved");
+        window.ById("Profile_Quiet");
+
+        settings.ById("ApplyProfile").Invoke();
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent manual ac", "quiet-2 manual ac");
+    }
+
+    [Fact]
+    public void A_new_profile_can_be_added_and_deleted()
+    {
+        _app.SeedProfiles();
+        var window = _app.Start()!;
+        var settings = AppUnderTest.OpenSettings(window);
+
+        settings.ById("NewProfile").Invoke();
+        window.ById("Profile_Profile 3");
+        Assert.Equal("Profile 3", settings.ById("ProfileName").Value());
+
+        settings.ById("DeleteProfile").Invoke();
+        settings.HasText("DeleteProfile", "Delete?");
+        settings.ById("DeleteProfile").Invoke();
+
+        Ui.Until(() => _app.Settings()["Profiles"]!.AsArray().Count == 2, "the profile to be deleted");
+    }
+
+    [Fact]
+    public void Linking_a_source_saves_which_profile_it_switches_to()
+    {
+        _app.SeedProfiles();
+        var window = _app.Start()!;
+        var settings = AppUnderTest.OpenSettings(window);
+        Assert.False(settings.ById("Link_UsbC").Current.IsEnabled);
+
+        settings.ById("Link_Battery").Choose("Performance");
+        Ui.Until(() => _app.Settings()["BatteryProfileId"]?.GetValue<string>() == "perf", "the battery link to be saved");
+
+        settings.ById("Link_Battery").Choose("None");
+        Ui.Until(() => _app.Settings()["BatteryProfileId"] == null, "the battery link to be removed");
+    }
+
+    [Fact]
+    public void A_detection_command_tells_usbc_from_the_ac_adapter()
+    {
+        string charger = Path.Combine(_app.Work, "charger.txt");
+        File.WriteAllText(charger, "ac");
+        _app.SeedProfiles(s =>
+        {
+            s["SourceDetectionCommand"] = $"type \"{charger}\"";
+            s["UsbCProfileId"] = "silent";
+        });
+        var window = _app.Start()!;
+        var settings = AppUnderTest.OpenSettings(window);
+        _app.RanExactly("perf startup ac", "perf-2 startup ac");
+        Assert.True(settings.ById("Link_UsbC").Current.IsEnabled);
+
+        File.WriteAllText(charger, "usbc");
+        settings.ById("Detect").Invoke();
+
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent power-source usbc");
+        window.HasText("PowerSource", "USB-C");
+    }
+
+    [Fact]
+    public void Start_with_windows_writes_the_run_value()
+    {
+        _app.SeedProfiles();
+        var window = _app.Start()!;
+        var startup = window.ById("StartWithWindows");
+        Assert.False(startup.IsChecked());
+
+        startup.SetChecked(true);
+        Assert.Equal($"\"{AppUnderTest.Exe}\" --background", _app.RunValue());
+
+        startup.SetChecked(false);
+        Assert.Null(_app.RunValue());
+    }
+}

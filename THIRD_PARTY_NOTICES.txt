@@ -1,0 +1,26 @@
+PC Power Ctl third-party notices
+================================
+
+This file summarizes third-party components redistributed with PC Power Ctl release
+artifacts. It is not a substitute for the full license texts shipped by those
+projects.
+
+CommunityToolkit.Mvvm
+---------------------
+
+Project: https://github.com/CommunityToolkit/dotnet
+License: MIT
+
+Hardcodet.NotifyIcon.Wpf
+------------------------
+
+Project: https://github.com/hardcodet/wpf-notifyicon
+License: The Code Project Open License (CPOL)
+
+.NET runtime
+------------
+
+The setup ships a self-contained .NET runtime.
+
+Project: https://github.com/dotnet/runtime
+License: MIT

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    End-to-end tests: they start PcPowerCtl.Service.exe in console mode and PcPowerCtl.exe as their
+    own instance (their own settings, single-instance names, service pipe and Start with Windows
+    value) on a simulated power line, give the profiles harmless commands, and drive the window
+    with UI Automation. They need an interactive desktop session.
+    Run them with: dotnet test tests\PcPowerCtl.UiTests -c Release
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>PcPowerCtl.UiTests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared with the other test project: the two take turns at the desktop. -->
+    <Compile Include="..\Shared\DesktopLock.cs" Link="Support\DesktopLock.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- To build PcPowerCtl.exe and copy it next to the tests, which drive it as a black box. -->
+    <ProjectReference Include="..\..\src\PcPowerCtl\PcPowerCtl.csproj" />
+    <ProjectReference Include="..\..\src\PcPowerCtl.Service\PcPowerCtl.Service.csproj" />
+    <ProjectReference Include="..\..\src\PcPowerCtl.Core\PcPowerCtl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

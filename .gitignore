@@ -1,0 +1,29 @@
+# Visual Studio / C#
+.vs/
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*_wpftmp.csproj
+
+# Logs
+*.log
+
+# Editor / tool-local state
+.claude/
+.vscode/
+.idea/
+*.bak
+
+# A `2>nul` redirect run in bash on Windows creates a literal file called "nul".
+/nul
+
+# OS generated
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Packaging artifacts (package.ps1)
+Releases/
