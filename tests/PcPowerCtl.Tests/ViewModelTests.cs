@@ -48,6 +48,18 @@ namespace PcPowerCtl.Tests
         }
 
         [Fact]
+        public async Task Choosing_a_button_makes_it_the_profile_of_the_current_source()
+        {
+            await _rig.Controller.StartAsync(applyProfile: false);
+
+            await _vm.SelectProfileAsync("silent");
+
+            Assert.Equal("silent", _vm.Links.Single(l => l.Source == PowerSource.Ac).SelectedId);
+            Assert.Equal("AC · Battery", _vm.Profiles[0].Hint);
+            Assert.Equal(string.Empty, _vm.Profiles[1].Hint);
+        }
+
+        [Fact]
         public async Task A_switch_from_elsewhere_moves_the_check_mark()
         {
             await _rig.Controller.ApplyAsync("perf", ApplyReason.CommandLine);

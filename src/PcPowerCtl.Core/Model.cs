@@ -41,6 +41,21 @@ namespace PcPowerCtl.Core
             PowerSource.Battery => "battery",
             _ => "ac",
         };
+
+        /// <summary>
+        /// A source as <c>--profile-set-for</c> takes it: a <see cref="Token"/>, or USB-C spelt
+        /// <c>usb-c</c>, <c>typec</c> or <c>type-c</c>; case and surrounding spaces ignored.
+        /// </summary>
+        public static bool TryParse(string? text, out PowerSource source)
+        {
+            switch ((text ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "ac": source = PowerSource.Ac; return true;
+                case "usbc" or "usb-c" or "typec" or "type-c": source = PowerSource.UsbC; return true;
+                case "battery": source = PowerSource.Battery; return true;
+                default: source = PowerSource.Ac; return false;
+            }
+        }
     }
 
     /// <summary>One command of a power profile: a command line run through cmd.exe.</summary>

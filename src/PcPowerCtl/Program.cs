@@ -9,7 +9,7 @@ using PcPowerCtl.Services;
 namespace PcPowerCtl
 {
     /// <summary>
-    /// Process entry point. The smoke test, <c>--profile-set</c> and the single-instance guards
+    /// Process entry point. The smoke test, <c>--profile-set[-for]</c> and the single-instance guards
     /// all decide before WPF starts whether there is a window to run at all, so the entry point
     /// is here (StartupObject in the csproj) rather than App.xaml's.
     ///
@@ -24,6 +24,8 @@ namespace PcPowerCtl
     ///   --profile-set &lt;name&gt;     ask the service to switch to a profile and wait for its commands;
     ///                             exit code 0 applied, 1 bad arguments, 2 no such profile, 3 a command
     ///                             failed, 4 the service did not answer, 5 another profile was chosen meanwhile
+    ///   --profile-set-for &lt;source&gt; the same for the profile linked to ac, usbc or battery (2: none is),
+    ///                             without changing which profile is linked
     ///   --smoke --data-dir &lt;dir&gt;  the packaging check: compose the window's services against a throwaway folder
     /// </summary>
     public static class Program
@@ -38,6 +40,7 @@ namespace PcPowerCtl
         internal const string AdminMutexName = "Local\\PcPowerCtl-Admin";
 
         internal const string ProfileSetArgument = "--profile-set";
+        internal const string ProfileSetForArgument = "--profile-set-for";
         internal const string AdminArgument = "--admin";
 
         // Set by a second launch: the running window opens.
@@ -77,6 +80,19 @@ namespace PcPowerCtl
                 return ProfileSet(args[at + 1].Trim());
             }
 
+            at = Array.FindIndex(args, a => string.Equals(a, ProfileSetForArgument, StringComparison.OrdinalIgnoreCase));
+            if (at >= 0)
+            {
+                if (at + 1 >= args.Length || !PowerSourceText.TryParse(args[at + 1], out PowerSource source))
+                {
+                    const string usage = "--profile-set-for needs a power source: ac, usbc or battery.";
+                    try { Log.Error("Command line: " + usage); } catch { }
+                    Console.Error.WriteLine(usage);
+                    return ProfileCommandChannel.ExitInvalidArguments;
+                }
+                return ProfileSetFor(source);
+            }
+
             IsAdminWindow = HasArgument(args, AdminArgument);
             // Elevated, the administrator window takes no direction from the user's environment:
             // it talks to the installed service only, and writes only to its protected folder.
@@ -110,12 +126,16 @@ namespace PcPowerCtl
             return app.Run();
         }
 
-        private static int ProfileSet(string profileName)
+        private static int ProfileSet(string profileName) => Report($"{ProfileSetArgument} {profileName}",
+            ProfileCommandChannel.SendAsync(profileName, TimeSpan.FromSeconds(10), ServicePipeName, VerifyService).GetAwaiter().GetResult());
+
+        private static int ProfileSetFor(PowerSource source) => Report($"{ProfileSetForArgument} {PowerSourceText.Token(source)}",
+            ProfileCommandChannel.SendForSourceAsync(source, TimeSpan.FromSeconds(10), ServicePipeName, VerifyService).GetAwaiter().GetResult());
+
+        private static int Report(string what, ApplyResult? result)
         {
-            ApplyResult? result = ProfileCommandChannel.SendAsync(profileName, TimeSpan.FromSeconds(10), ServicePipeName, VerifyService)
-                .GetAwaiter().GetResult();
             int code = ProfileCommandChannel.ExitCode(result?.Outcome);
-            try { Log.Info($"--profile-set {profileName}: {result?.Outcome.ToString() ?? "no answer"} (exit {code}). {result?.Message}"); } catch { }
+            try { Log.Info($"{what}: {result?.Outcome.ToString() ?? "no answer"} (exit {code}). {result?.Message}"); } catch { }
             if (result?.Message is { Length: > 0 } message) Console.Error.WriteLine(message);
             else if (result == null) Console.Error.WriteLine(RemotePowerService.NotRunning);
             return code;

@@ -64,6 +64,25 @@ public sealed class WindowUiTests : IDisposable
     }
 
     [Fact]
+    public void A_profile_chosen_by_hand_becomes_the_one_for_the_current_source()
+    {
+        _app.SeedProfiles();
+        var window = _app.Start()!;
+        var settings = AppUnderTest.OpenSettings(window);
+        _app.RanExactly("perf startup ac", "perf-2 startup ac");
+
+        window.ById("Profile_Silent").Select();
+        Ui.Until(() => _app.Settings()["AcProfileId"]?.GetValue<string>() == "silent", "Silent to be saved as the AC profile");
+        Ui.Until(() => settings.ById("Link_Ac").Selection() == "Silent", "the AC link to show Silent");
+
+        _app.SetOnline(false);
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent manual ac", "silent power-source battery");
+        _app.SetOnline(true);
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent manual ac", "silent power-source battery",
+            "silent power-source ac");
+    }
+
+    [Fact]
     public void Unplugging_the_charger_switches_to_the_battery_profile_and_says_so()
     {
         _app.SeedProfiles();

@@ -11,7 +11,7 @@ namespace PcPowerCtl.Core
 {
     /// <summary>
     /// The service's named pipe: how the window, the administrator window and
-    /// <c>PcPowerCtl.exe --profile-set</c> talk to PcPowerCtl.Service. Each message is one line of
+    /// <c>PcPowerCtl.exe --profile-set</c>/<c>--profile-set-for</c> talk to PcPowerCtl.Service. Each message is one line of
     /// JSON. A client sends <see cref="ServiceRequest"/>s, each with an id of its own choosing,
     /// and gets one <see cref="ServiceMessage"/> of type <see cref="ServiceMessage.ReplyType"/>
     /// for each, carrying that id; requests are served at once, so the replies may come in any
@@ -90,6 +90,8 @@ namespace PcPowerCtl.Core
         public const string ApplyType = "Apply";
         /// <summary><c>--profile-set</c>: switches to the profile named <see cref="Profile"/> (or with that id).</summary>
         public const string ApplyByNameType = "ApplyByName";
+        /// <summary><c>--profile-set-for</c>: switches to the profile linked to <see cref="Source"/>, changing no link.</summary>
+        public const string ApplyBySourceType = "ApplyBySource";
         /// <summary>Reads the power source now, like the window's Detect.</summary>
         public const string DetectType = "Detect";
         /// <summary>Replaces the settings with <see cref="Settings"/>, built on <see cref="BaseRevision"/>.</summary>
@@ -100,6 +102,8 @@ namespace PcPowerCtl.Core
         public string Type { get; set; } = string.Empty;
 
         public string? Profile { get; set; }
+
+        public PowerSource? Source { get; set; }
 
         public AppSettings? Settings { get; set; }
 

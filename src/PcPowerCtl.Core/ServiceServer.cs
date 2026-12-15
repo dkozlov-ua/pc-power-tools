@@ -211,6 +211,15 @@ namespace PcPowerCtl.Core
                     return new ServiceMessage { Outcome = result.Outcome, Message = result.Message };
                 }
 
+                case ServiceRequest.ApplyBySourceType:
+                {
+                    if (request.Source is not { } source || !Enum.IsDefined(source))
+                        return new ServiceMessage { Error = "No power source was sent." };
+                    Log.Info($"ServiceServer: {request.Type} {PowerSourceText.Token(source)} ({connection.Rights})");
+                    ApplyResult result = await _core.ApplyBySourceAsync(source).ConfigureAwait(false);
+                    return new ServiceMessage { Outcome = result.Outcome, Message = result.Message };
+                }
+
                 case ServiceRequest.DetectType:
                 {
                     PowerSourceReading reading = await _core.DetectAsync().ConfigureAwait(false);

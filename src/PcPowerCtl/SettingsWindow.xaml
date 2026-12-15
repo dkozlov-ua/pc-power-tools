@@ -51,7 +51,7 @@
                                        AutomationProperties.AutomationId="PowerSource" />
                             <TextBlock Text="Power source" Style="{StaticResource CardTitle}" />
                         </DockPanel>
-                        <TextBlock Text="When the PC switches to a source, its profile is applied." Style="{StaticResource Detail}" Margin="0,0,0,10" />
+                        <TextBlock Text="When the PC switches to a source, its profile is applied. A profile you choose becomes the one for the source the PC is on." Style="{StaticResource Detail}" Margin="0,0,0,10" />
 
                         <ItemsControl ItemsSource="{Binding Links}" Focusable="False">
                             <ItemsControl.ItemTemplate>

@@ -62,6 +62,30 @@ public sealed class LifecycleUiTests : IDisposable
     }
 
     [Fact]
+    public void Profile_set_for_switches_to_a_sources_profile_for_the_time_being()
+    {
+        _app.SeedProfiles();
+        _app.StartService();
+        _app.RanExactly("perf startup ac", "perf-2 startup ac");
+
+        Assert.Equal(0, _app.Run("--profile-set-for", "battery"));
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent command-line ac");
+        Assert.Equal("silent", _app.Settings()["ActiveProfileId"]?.GetValue<string>());
+        Assert.Equal("perf", _app.Settings()["AcProfileId"]?.GetValue<string>());
+
+        Assert.Equal(2, _app.Run("--profile-set-for", "type-c")); // no detection command, so no USB-C profile
+        Assert.Equal(1, _app.Run("--profile-set-for", "moon"));
+        Assert.Equal(1, _app.Run("--profile-set-for"));
+
+        // The battery's profile was only borrowed: unplugging and plugging back in goes by the links.
+        _app.SetOnline(false);
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent command-line ac", "silent power-source battery");
+        _app.SetOnline(true);
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent command-line ac", "silent power-source battery",
+            "perf power-source ac", "perf-2 power-source ac");
+    }
+
+    [Fact]
     public void Profile_set_needs_only_the_service()
     {
         _app.SeedProfiles();

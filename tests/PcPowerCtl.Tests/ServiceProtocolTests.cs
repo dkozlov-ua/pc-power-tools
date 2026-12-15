@@ -62,6 +62,89 @@ namespace PcPowerCtl.Tests
         }
 
         [Fact]
+        public async Task A_source_switches_to_its_linked_profile_and_changes_no_link()
+        {
+            using ServiceServer server = Serve(ClientRights.Use);
+            await _rig.Controller.StartAsync(applyProfile: false); // on AC, linked to Performance
+            long revision = _rig.Settings.Revision;
+
+            ApplyResult? result = await ProfileCommandChannel.SendForSourceAsync(PowerSource.Battery, TimeSpan.FromSeconds(5), _pipe, verifyServer: false);
+
+            Assert.Equal(ApplyOutcome.Succeeded, result?.Outcome);
+            Assert.Equal(["silent-1"], _rig.Runner.Commands);
+            Assert.Equal("command-line", _rig.Runner.Ran.Single().Environment!["PCPOWERCTL_REASON"]);
+            AppSettings settings = _rig.Settings.Current;
+            Assert.Equal("silent", settings.ActiveProfileId);
+            Assert.Equal(("perf", (string?)null, "silent"), (settings.AcProfileId, settings.UsbCProfileId, settings.BatteryProfileId));
+            Assert.Equal(revision + 1, _rig.Settings.Revision); // the active profile, nothing else
+        }
+
+        [Fact]
+        public async Task A_source_with_no_linked_profile_is_said_so()
+        {
+            using ServiceServer server = Serve(ClientRights.Use);
+            _rig.Settings.TryUpdate(s => s.BatteryProfileId = null);
+
+            ApplyResult? result = await ProfileCommandChannel.SendForSourceAsync(PowerSource.Battery, TimeSpan.FromSeconds(5), _pipe, verifyServer: false);
+
+            Assert.Equal(ApplyOutcome.UnknownProfile, result?.Outcome);
+            Assert.Equal("No profile is linked to Battery.", result?.Message);
+            Assert.Equal(ProfileCommandChannel.ExitUnknownProfile, ProfileCommandChannel.ExitCode(result?.Outcome));
+            Assert.Empty(_rig.Runner.Ran);
+        }
+
+        [Fact]
+        public async Task Usbc_has_a_profile_only_with_a_detection_command()
+        {
+            using ServiceServer server = Serve(ClientRights.Use);
+            _rig.Settings.TryUpdate(s => s.UsbCProfileId = "silent"); // left over from when there was a command
+
+            ApplyResult? without = await ProfileCommandChannel.SendForSourceAsync(PowerSource.UsbC, TimeSpan.FromSeconds(5), _pipe, verifyServer: false);
+            Assert.Equal(ApplyOutcome.UnknownProfile, without?.Outcome);
+            Assert.Contains("detection command", without?.Message, StringComparison.Ordinal);
+            Assert.Empty(_rig.Runner.Ran);
+
+            _rig.Settings.TryUpdate(s => s.SourceDetectionCommand = "detect");
+            ApplyResult? with = await ProfileCommandChannel.SendForSourceAsync(PowerSource.UsbC, TimeSpan.FromSeconds(5), _pipe, verifyServer: false);
+            Assert.Equal(ApplyOutcome.Succeeded, with?.Outcome);
+            Assert.Equal(["silent-1"], _rig.Runner.Commands);
+        }
+
+        [Fact]
+        public async Task A_source_request_without_a_source_is_refused()
+        {
+            using ServiceServer server = Serve();
+            using ServiceClient client = await ConnectAsync();
+
+            ServiceMessage? reply = await client.RequestAsync(new ServiceRequest { Type = ServiceRequest.ApplyBySourceType }, TimeSpan.FromSeconds(5));
+
+            Assert.NotNull(reply?.Error);
+            Assert.Null(reply?.Outcome);
+            Assert.Empty(_rig.Runner.Ran);
+        }
+
+        [Theory]
+        [InlineData("ac", PowerSource.Ac)]
+        [InlineData(" AC ", PowerSource.Ac)]
+        [InlineData("usbc", PowerSource.UsbC)]
+        [InlineData("USB-C", PowerSource.UsbC)]
+        [InlineData("typec", PowerSource.UsbC)]
+        [InlineData("Type-C", PowerSource.UsbC)]
+        [InlineData("battery", PowerSource.Battery)]
+        public void A_source_is_read_from_its_token_or_a_usbc_spelling(string text, PowerSource expected)
+        {
+            Assert.True(PowerSourceText.TryParse(text, out PowerSource source));
+            Assert.Equal(expected, source);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("dc")]
+        [InlineData("bat")]
+        [InlineData(null)]
+        public void Anything_else_is_not_a_source(string? text) => Assert.False(PowerSourceText.TryParse(text, out _));
+
+        [Fact]
         public async Task The_answer_waits_for_the_profile_to_finish()
         {
             using ServiceServer server = Serve();

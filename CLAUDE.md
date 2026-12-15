@@ -52,6 +52,8 @@ dotnet build src/PcPowerCtl.sln -c Release -p:PcPowerCtlStrictBuild=true   # war
 it elevated (runas); it has no tray and exits when closed.
 `PcPowerCtl.exe --profile-set <name>` asks the service over its pipe (`ProfileCommandChannel`)
 and exits with the outcome once the commands have run (4: no service answered).
+`--profile-set-for <ac|usbc|battery>` does the same for the profile linked to that source
+(`ApplyBySource`; 2: none linked, or USB-C without a detection command); neither changes a link.
 `PcPowerCtl.Service.exe --console [--data-dir d] [--client-rights use|edit|admin]` runs the
 service in the foreground as the current user (development, UI tests); without `--console` it
 only runs under the Service Control Manager. `--smoke --data-dir <dir>` on either executable is
@@ -133,8 +135,10 @@ Projects: `PcPowerCtl.Core` (all logic, no UI) → `PcPowerCtl.Service` (the ser
   (notification). One apply at a time: a newer request cancels the older one between commands
   (never mid-command), so commands never interleave. `PowerStatusChanged` is debounced (2 s, as
   G-Helper does); `CheckSourceAsync` then reads the source and, only if it changed, notifies and
-  applies the linked profile. A manual choice therefore holds until the next source change, and
-  a wake from sleep re-applies nothing unless the source changed.
+  applies the linked profile. A manual choice (`ApplyReason.Manual`: the window, the tray menu)
+  also relinks the current source to it, as G-Helper does, unless the source is not read yet or
+  its detection failed; a `--profile-set`/`--profile-set-for` choice holds only until the next source change. A wake
+  from sleep re-applies nothing unless the source changed.
 - **`PowerSourceReader`**: battery vs line power from `GetSystemPowerStatus`; on line power the
   optional user detection command decides AC vs USB-C (Windows has no generic API for that:
   `IOCTL_BATTERY_QUERY_INFORMATION`/`BatteryChargingSource` is unsupported on the machines tried).
@@ -153,7 +157,7 @@ Projects: `PcPowerCtl.Core` (all logic, no UI) → `PcPowerCtl.Service` (the ser
   power events and sign-ins (the startup profile applies at sign-in at the console, or at start
   if someone is signed in). The process holds `Global\PcPowerCtl-Service` for the setup to wait on.
 - **Pipe** (`ServiceProtocol`): JSON lines; requests with ids (Hello, Subscribe, Apply,
-  ApplyByName, Detect, Update), replies in any order, pushed State/Notification after Subscribe.
+  ApplyByName, ApplyBySource, Detect, Update), replies in any order, pushed State/Notification after Subscribe.
   The server's pipe ACL lets Authenticated Users read/write but only itself create instances, and
   it creates with FirstPipeInstance whenever none of its own is open (no squatting).
 - **App** (`App.xaml.cs`) composes `RemotePowerService` (an `IPowerService` over the pipe that

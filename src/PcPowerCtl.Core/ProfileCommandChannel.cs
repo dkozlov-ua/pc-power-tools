@@ -5,7 +5,8 @@ using System.Threading.Tasks;
 namespace PcPowerCtl.Core
 {
     /// <summary>
-    /// <c>PcPowerCtl.exe --profile-set &lt;name&gt;</c>, from a script, a hotkey tool or a launcher:
+    /// <c>PcPowerCtl.exe --profile-set &lt;name&gt;</c> (or <c>--profile-set-for &lt;source&gt;</c>, the
+    /// profile linked to a power source), from a script, a hotkey tool or a launcher:
     /// the launch asks the service to switch to the profile and waits until its commands have
     /// run, so its exit code says how that went. Anyone signed in may switch profiles: it only
     /// chooses among the commands the settings already hold.
@@ -35,14 +36,24 @@ namespace PcPowerCtl.Core
         /// and waits for the result; null when no service answered within
         /// <paramref name="connectTimeout"/>, or it stopped answering.
         /// </summary>
-        public static async Task<ApplyResult?> SendAsync(string profileName, TimeSpan connectTimeout, string pipeName, bool verifyServer)
+        public static Task<ApplyResult?> SendAsync(string profileName, TimeSpan connectTimeout, string pipeName, bool verifyServer) =>
+            RequestAsync(new ServiceRequest { Type = ServiceRequest.ApplyByNameType, Profile = OneLine(profileName) },
+                connectTimeout, pipeName, verifyServer);
+
+        /// <summary>
+        /// <c>--profile-set-for</c>: like <see cref="SendAsync"/>, for the profile linked to
+        /// <paramref name="source"/>; <see cref="ApplyOutcome.UnknownProfile"/> when none is.
+        /// </summary>
+        public static Task<ApplyResult?> SendForSourceAsync(PowerSource source, TimeSpan connectTimeout, string pipeName, bool verifyServer) =>
+            RequestAsync(new ServiceRequest { Type = ServiceRequest.ApplyBySourceType, Source = source },
+                connectTimeout, pipeName, verifyServer);
+
+        private static async Task<ApplyResult?> RequestAsync(ServiceRequest request, TimeSpan connectTimeout, string pipeName, bool verifyServer)
         {
             using ServiceClient? client = await ServiceClient.ConnectAsync(pipeName, connectTimeout, verifyServer).ConfigureAwait(false);
             if (client == null) return null;
             client.Start();
-            ServiceMessage? reply = await client.RequestAsync(
-                new ServiceRequest { Type = ServiceRequest.ApplyByNameType, Profile = OneLine(profileName) },
-                Timeout.InfiniteTimeSpan).ConfigureAwait(false);
+            ServiceMessage? reply = await client.RequestAsync(request, Timeout.InfiniteTimeSpan).ConfigureAwait(false);
             if (reply?.Outcome is not { } outcome)
             {
                 if (reply?.Error != null) Log.Error($"ProfileCommandChannel: the service answered: {reply.Error}");

@@ -22,7 +22,8 @@ which runs as you and shows and changes what the service does.
   stops the rest (you get a notification saying which one and why).
 - **Power source links.** Pick the profile for *On AC adapter*, *On USB-C* and *On battery*.
   When the PC switches source, you get a notification and the linked profile is applied. A
-  profile you pick by hand stays until the source next changes.
+  profile you pick by hand becomes the one for the source the PC is on, as in G-Helper; one set
+  with `--profile-set` or `--profile-set-for` stays only until the source next changes.
 - **Tray icon in the profile's colour**, so you can see the active profile at a glance.
   Right-click for the profile menu. A click opens the flyout with the profile buttons; its
   **gear** opens the settings beside it (power source, profiles' commands, scripts), as in
@@ -165,12 +166,19 @@ PcPowerCtl.exe                          open the window (of the app already runn
 PcPowerCtl.exe --background             start in the tray only
 PcPowerCtl.exe --admin                  the administrator window (run it as administrator)
 PcPowerCtl.exe --profile-set <name>     switch to a profile and wait for its commands
+PcPowerCtl.exe --profile-set-for <src>  the same for the profile linked to ac, usbc or battery
 ```
 
 `--profile-set` takes a profile's name (case doesn't matter) and asks the service, which runs
 the commands; the tray app needn't be running. Anyone signed in can switch profiles. Its exit
 code: `0` applied, `1` bad arguments, `2` no such profile, `3` a command failed, `4` the
 service didn't answer, `5` another profile was chosen meanwhile.
+
+`--profile-set-for` switches to the profile linked to a power source (`ac`, `usbc` or
+`battery`; `usb-c`, `typec` and `type-c` work too), as if the PC had switched to it, without
+changing which profile is linked: say, the battery's profile while plugged in. Its exit codes
+are the same; `2` means no profile is linked to that source (USB-C has none without a detection
+command). Neither command changes the links: the next power source change switches as usual.
 
 ## Building
 

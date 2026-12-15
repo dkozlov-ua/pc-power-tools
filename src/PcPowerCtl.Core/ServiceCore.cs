@@ -97,6 +97,26 @@ namespace PcPowerCtl.Core
                 : _controller.ApplyAsync(profile.Id, ApplyReason.CommandLine);
         }
 
+        /// <summary>
+        /// <c>--profile-set-for</c>: the profile linked to <paramref name="source"/>, for the time
+        /// being. Like <c>--profile-set</c>, it changes no link: the next source change switches
+        /// as before. Without a detection command USB-C has no profile, as in the window.
+        /// </summary>
+        public Task<ApplyResult> ApplyBySourceAsync(PowerSource source)
+        {
+            AppSettings settings = _settings.Current;
+            string described = PowerSourceText.Describe(source);
+            if (source == PowerSource.UsbC && !settings.CanDetectUsbC)
+            {
+                return Task.FromResult(new ApplyResult(ApplyOutcome.UnknownProfile,
+                    "USB-C has no profile: without a USB-C detection command, line power is always the AC adapter."));
+            }
+            PowerProfile? profile = settings.Find(settings.LinkedProfileId(source));
+            return profile == null
+                ? Task.FromResult(new ApplyResult(ApplyOutcome.UnknownProfile, $"No profile is linked to {described}."))
+                : _controller.ApplyAsync(profile.Id, ApplyReason.CommandLine);
+        }
+
         public Task<PowerSourceReading> DetectAsync() => _controller.CheckSourceAsync();
 
         /// <summary>The elevated commands the service would refuse now, kept for a while: checking reads permissions.</summary>
