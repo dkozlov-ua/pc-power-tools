@@ -28,7 +28,7 @@ Building needs the .NET SDK and Inno Setup 6 (`winget install JRSoftware.InnoSet
   until its process is gone (on the mutex that process holds). Uninstalling also stops and
   removes the service and its firewall rule, and removes the Start with Windows registration when it points into the
   installation. Its header has the details.
-- **Check for updates** in the window's footer reads the repository's latest release. It
+- **Check for updates** in the settings' footer reads the repository's latest release. It
   offers the release when the `vX.Y.Z` tag is newer than the running version and the release
   carries `PcPowerCtl-X.Y.Z-setup.exe` with a GitHub digest. *Update to X.Y.Z* downloads the
   setup into `%LOCALAPPDATA%\PcPowerCtl\Updates`, checks it against that SHA-256, and runs it

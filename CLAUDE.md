@@ -15,8 +15,9 @@ Two processes: **PcPowerCtl.Service** (a Windows service, LocalSystem) holds the
 follows the power source and runs every command (unelevated ones as the console user in their
 session, *Admin* ones as SYSTEM in session 0); **PcPowerCtl**
 (the tray app, unelevated) shows and changes what the service does over a named pipe. The UI is
-a G-Helper-style flyout by the tray (`MainWindow`: profile buttons, status, footer) whose gear
-opens a second flyout beside it (`SettingsWindow`: power source, profile settings, scripts; owned
+a G-Helper-style flyout by the tray (`MainWindow`: profile buttons, status) whose gear
+opens a second flyout beside it (`SettingsWindow`: power source, profile settings, scripts, and a footer with Start with Windows,
+updates, the data folder and Exit, which the administrator window hides; owned
 by the first, and both hide once neither is active), styled with WPF's Fluent theme;
 explanations sit behind (i) `InfoToggle`s. The administrator window is `SettingsWindow` alone; the flyout, the release
 tooling and the tests are taken from [Gloam](https://github.com/dkozlov-ua/gloam), whose code

@@ -40,7 +40,7 @@ public sealed class LifecycleUiTests : IDisposable
         _app.SeedProfiles();
         var window = _app.Start()!;
 
-        window.ById("Exit").Invoke();
+        AppUnderTest.OpenSettings(window).ById("Exit").Invoke();
 
         Assert.True(_app.Process!.WaitForExit(TimeSpan.FromSeconds(15)));
     }

@@ -27,7 +27,8 @@ which runs as you and shows and changes what the service does.
   `--profile-set-for`, stays only until the source next changes (or you next sign in).
 - **Tray icon in the profile's colour**, so you can see the active profile at a glance.
   Right-click for the profile menu. A click opens the flyout with the profile buttons; its
-  **gear** opens the settings beside it (power source, profiles' commands, scripts), as in
+  **gear** opens the settings beside it (power source, profiles' commands, scripts, and the app's own
+  options, updates and Exit), as in
   G-Helper. The (i) buttons there explain each part.
 - **Commands that run as administrator**, without a prompt each time, and **scripts** kept
   where only administrators can change them. See [Running as administrator](#running-as-administrator).
@@ -43,7 +44,7 @@ rights, and registers the *PC Power Ctl* service, which starts with Windows. The
 signed, so SmartScreen may ask first: *More info*, then *Run anyway*. A first start of the tray
 app turns *Start with Windows* on for you.
 
-Updates: *Check for updates* in the window's footer (Windows asks for administrator rights).
+Updates: *Check for updates* at the bottom of the settings (Windows asks for administrator rights).
 Uninstall from Settings > Apps > Installed apps; your profiles, scripts and the service's log
 stay in `%ProgramData%\PcPowerCtl`.
 
@@ -90,7 +91,7 @@ documentation for the exact switches.
   of a profile with commands that run as administrator is changed only in the administrator window.
 
 What each command printed, and how it ended, is in the service's log,
-`%ProgramData%\PcPowerCtl\service.log` (the folder button in the footer opens that folder).
+`%ProgramData%\PcPowerCtl\service.log` (the folder button at the bottom of the settings opens that folder).
 
 ## Running as administrator
 

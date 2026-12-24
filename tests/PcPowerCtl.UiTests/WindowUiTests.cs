@@ -285,7 +285,7 @@ public sealed class WindowUiTests : IDisposable
     {
         _app.SeedProfiles();
         var window = _app.Start()!;
-        var startup = window.ById("StartWithWindows");
+        var startup = AppUnderTest.OpenSettings(window).ById("StartWithWindows");
         Assert.False(startup.IsChecked());
 
         startup.SetChecked(true);

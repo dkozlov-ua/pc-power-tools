@@ -10,7 +10,7 @@ using PcPowerCtl.Services;
 namespace PcPowerCtl.ViewModels
 {
     /// <summary>
-    /// The update button in the window's footer: "Check for updates", then "Update to X.Y.Z"
+    /// The update button in the settings' footer: "Check for updates", then "Update to X.Y.Z"
     /// when GitHub has a newer release, which downloads its setup and runs it. The setup waits
     /// for the app to exit, updates it and starts it again, so the app exits right after.
     /// </summary>

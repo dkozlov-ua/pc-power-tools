@@ -15,12 +15,13 @@
     </WindowChrome.WindowChrome>
 
     <!-- The settings, in a flyout of their own beside the main one, as G-Helper keeps its extra
-         settings: the power source, the profiles' commands and the scripts. Each change is saved
-         at once. In the administrator window this is the whole window. -->
+         settings: the power source, the profiles' commands, the scripts and, in the footer, the app
+         itself. Each change is saved at once. In the administrator window this is the whole window. -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Header -->
@@ -334,5 +335,32 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
+
+        <!-- Footer: the app itself. Not in the administrator window: elevated, it must not write the
+             user's Start with Windows value or run a downloaded setup. -->
+        <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                Background="{DynamicResource LayerFillColorDefaultBrush}" Padding="16,10,12,12"
+                Visibility="{Binding IsAdminWindow, Converter={StaticResource InverseBoolToVisibility}}">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE7E8;" Command="{Binding ExitCommand}"
+                            ToolTip="Exit PC Power Ctl" AutomationProperties.Name="Exit" AutomationProperties.AutomationId="Exit" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8B7;" Command="{Binding OpenDataFolderCommand}"
+                            ToolTip="Open the folder with the settings and the log"
+                            AutomationProperties.Name="Open data folder" AutomationProperties.AutomationId="OpenDataFolder" />
+                    <Button DockPanel.Dock="Right" Content="{Binding Update.ActionText}" Command="{Binding Update.ActCommand}" Margin="8,0,0,0"
+                            AutomationProperties.AutomationId="Update" />
+                    <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" VerticalAlignment="Center"
+                              AutomationProperties.AutomationId="StartWithWindows" />
+                </DockPanel>
+                <TextBlock Text="{Binding Update.Status}" Style="{StaticResource Detail}" Margin="0,8,0,0"
+                           Visibility="{Binding Update.HasStatus, Converter={StaticResource BoolToVisibility}}"
+                           AutomationProperties.AutomationId="UpdateStatus" />
+                <ScrollViewer MaxHeight="120" Margin="0,6,0,0" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding Update.HasNotes, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding Update.Notes}" Style="{StaticResource Detail}" AutomationProperties.AutomationId="UpdateNotes" />
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

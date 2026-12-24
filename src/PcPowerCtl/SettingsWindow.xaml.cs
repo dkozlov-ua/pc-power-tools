@@ -9,11 +9,12 @@ using PcPowerCtl.ViewModels;
 namespace PcPowerCtl
 {
     /// <summary>
-    /// The settings: the power source, the profiles' commands and the scripts. In the tray app
+    /// The settings: the power source, the profiles' commands and the scripts, and the app's own
+    /// (Start with Windows, updates, the data folder, Exit) in the footer. In the tray app
     /// it is a second flyout, owned by the main one (<see cref="MainWindow"/>) and opened beside
     /// it by its gear; Esc or its close button hides only it, and the main flyout hides both.
     ///
-    /// The administrator window is this window alone, in a process of its own, elevated: it
+    /// The administrator window is this window alone, without the footer, in a process of its own, elevated: it
     /// opens by the notification area, stays open when it loses focus, has a taskbar button,
     /// and closing it (or Esc) ends that process.
     /// </summary>

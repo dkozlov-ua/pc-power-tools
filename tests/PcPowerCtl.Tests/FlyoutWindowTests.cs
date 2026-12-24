@@ -63,15 +63,17 @@ namespace PcPowerCtl.Tests
                 try
                 {
                     AssertHas(window, "Profile_Silent", "Profile_Performance", "Profile_Balanced", "Reapply", "PowerSource", "Status",
-                        "StartWithWindows", "Update", "OpenDataFolder", "OpenSettings", "Exit", "Version");
+                        "OpenSettings", "Close", "Version");
                     AssertHas(settings,
                         "Link_Ac", "Link_UsbC", "Link_Battery", "Link_Ups", "UpsChoice", "UpsCode", "SaveUpsCode", "UpsInfo", "NotifyOnSourceChange", "DetectionCommand", "Detect", "DetectionElevated",
                         "DetectionInfo", "NewProfile", "EditedProfile", "ProfileName", "ProfileColor", "Swatch_#22C55E", "CommandsInfo",
                         "StepCommand_1", "StepTimeout_1", "StepUp_1", "StepDown_1", "StepRemove_1", "StepCommand_3",
                         "StepElevated_1", "StepElevated_2", "AddStep", "ApplyProfile", "DeleteProfile",
-                        "ScriptsInfo", "NewScript", "EditedScript", "ScriptName", "ScriptContent", "DeleteScript");
+                        "ScriptsInfo", "NewScript", "EditedScript", "ScriptName", "ScriptContent", "DeleteScript",
+                        "StartWithWindows", "Update", "OpenDataFolder", "Exit");
                     // The settings live in their own flyout, not the main one.
-                    Assert.DoesNotContain("EditedProfile", Ids(window));
+                    foreach (string id in new[] { "EditedProfile", "StartWithWindows", "Update", "OpenDataFolder", "Exit" })
+                        Assert.DoesNotContain(id, Ids(window));
 
                     // Explanations wait behind their (i) until asked for.
                     var help = Find<FrameworkElement>(settings, "DetectionHelp");
