@@ -216,6 +216,7 @@ the one version to both publishes, but a dev build reports its own.
 
 ## Conventions
 
+- Work in the `main` branch directly: commit there, without feature branches or pull requests.
 - Changes under `src/PcPowerCtl.Core` and `src/PcPowerCtl.Service` need tests, and so do view
   models; UI behaviour belongs in the UI tests. Never weaken or delete a test to make a change pass.
 - Comments explain *why* and record invariants. Style follows `.editorconfig` (LF, 4-space C#,
