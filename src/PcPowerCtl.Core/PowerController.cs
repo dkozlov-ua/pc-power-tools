@@ -50,9 +50,9 @@ namespace PcPowerCtl.Core
     ///
     /// A power status change from Windows is acted on once it has settled (a charger plugged in
     /// sends several), like G-Helper does. If the source then differs from the last one seen, the
-    /// user is told, and the profile linked to the new source, if any, is applied. A choice by
-    /// hand (the window, the tray menu) also becomes the profile linked to the current source, as
-    /// in G-Helper; one from <c>--profile-set</c> only holds until the source next changes. A
+    /// user is told, and the profile linked to the new source, if any, is applied. A profile
+    /// chosen any other way (the window, the tray menu, <c>--profile-set</c>) only holds until
+    /// the source next changes, and changes no link: those are set in the settings alone. A
     /// wake from sleep is a status change like any other: it applies nothing unless the source
     /// changed meanwhile.
     ///
@@ -245,22 +245,9 @@ namespace PcPowerCtl.Core
             PowerProfile? chosen = _settings.Current.Find(profileId);
             if (chosen == null) return new ApplyResult(ApplyOutcome.UnknownProfile, "There is no such profile.");
 
-            // The choice sticks at once, whatever its commands then do. A choice by hand also
-            // becomes the profile of the power source the PC is on, as in G-Helper, so the next
-            // return to this source brings it back. Not when the source is unknown or uncertain
-            // (no reading yet, or the detection command failed and it only counts as AC).
-            AppSettings current = _settings.Current;
-            PowerSource? relink = reason == ApplyReason.Manual && SourceProblem == null && Source is { } on &&
-                                  current.LinkedProfileId(on) != profileId ? on : null;
-            if (current.ActiveProfileId != profileId || relink != null)
-            {
-                _settings.TryUpdate(s =>
-                {
-                    s.ActiveProfileId = profileId;
-                    if (relink is { } source) s.SetLinkedProfileId(source, profileId);
-                });
-                if (relink is { } linked) Log.Info($"PowerController: {chosen.DisplayName} is now the profile for {PowerSourceText.Describe(linked)}.");
-            }
+            // The choice sticks at once, whatever its commands then do. It never changes which
+            // profile a source is linked to, whoever makes it: only the settings do.
+            if (_settings.Current.ActiveProfileId != profileId) _settings.TryUpdate(s => s.ActiveProfileId = profileId);
 
             // A newer request makes an older one that is still running stop after its current command.
             var mine = new CancellationTokenSource();

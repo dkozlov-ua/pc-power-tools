@@ -135,9 +135,9 @@ Projects: `PcPowerCtl.Core` (all logic, no UI) → `PcPowerCtl.Service` (the ser
   (notification). One apply at a time: a newer request cancels the older one between commands
   (never mid-command), so commands never interleave. `PowerStatusChanged` is debounced (2 s, as
   G-Helper does); `CheckSourceAsync` then reads the source and, only if it changed, notifies and
-  applies the linked profile. A manual choice (`ApplyReason.Manual`: the window, the tray menu)
-  also relinks the current source to it, as G-Helper does, unless the source is not read yet or
-  its detection failed; a `--profile-set`/`--profile-set-for` choice holds only until the next source change. A wake
+  applies the linked profile. A choice of any
+  kind (the window, the tray menu, `--profile-set`/`--profile-set-for`) holds only until the next
+  source change and never changes a link: the *Power source* settings are the only place that does. A wake
   from sleep re-applies nothing unless the source changed. A charger swap on line power raises no
   status change, so while on line power with a detection command the source is also re-read every
   30 s (`DefaultRecheckInterval`; 1 s under the simulator); reading and comparing are one step

@@ -22,9 +22,9 @@ which runs as you and shows and changes what the service does.
   stops the rest (you get a notification saying which one and why).
 - **Power source links.** Pick the profile for *On AC adapter*, *On USB-C*, *On battery* and
   *On UPS*.
-  When the PC switches source, you get a notification and the linked profile is applied. A
-  profile you pick by hand becomes the one for the source the PC is on, as in G-Helper; one set
-  with `--profile-set` or `--profile-set-for` stays only until the source next changes.
+  When the PC switches source, you get a notification and the linked profile is applied. Only
+  these settings change the links: a profile you pick by hand, or set with `--profile-set` or
+  `--profile-set-for`, stays only until the source next changes (or you next sign in).
 - **Tray icon in the profile's colour**, so you can see the active profile at a glance.
   Right-click for the profile menu. A click opens the flyout with the profile buttons; its
   **gear** opens the settings beside it (power source, profiles' commands, scripts), as in

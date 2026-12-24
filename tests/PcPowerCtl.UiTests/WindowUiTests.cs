@@ -64,7 +64,7 @@ public sealed class WindowUiTests : IDisposable
     }
 
     [Fact]
-    public void A_profile_chosen_by_hand_becomes_the_one_for_the_current_source()
+    public void A_profile_chosen_by_hand_lasts_until_the_source_changes_and_changes_no_link()
     {
         _app.SeedProfiles();
         var window = _app.Start()!;
@@ -72,14 +72,16 @@ public sealed class WindowUiTests : IDisposable
         _app.RanExactly("perf startup ac", "perf-2 startup ac");
 
         window.ById("Profile_Silent").Select();
-        Ui.Until(() => _app.Settings()["AcProfileId"]?.GetValue<string>() == "silent", "Silent to be saved as the AC profile");
-        Ui.Until(() => settings.ById("Link_Ac").Selection() == "Silent", "the AC link to show Silent");
+        _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent manual ac");
+        Ui.Until(() => _app.Settings()["ActiveProfileId"]?.GetValue<string>() == "silent", "Silent to be saved as active");
+        Assert.Equal("perf", _app.Settings()["AcProfileId"]?.GetValue<string>());
+        Assert.Equal("Performance", settings.ById("Link_Ac").Selection());
 
         _app.SetOnline(false);
         _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent manual ac", "silent power-source battery");
         _app.SetOnline(true);
         _app.RanExactly("perf startup ac", "perf-2 startup ac", "silent manual ac", "silent power-source battery",
-            "silent power-source ac");
+            "perf power-source ac", "perf-2 power-source ac");
     }
 
     [Fact]

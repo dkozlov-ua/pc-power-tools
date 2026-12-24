@@ -48,15 +48,19 @@ namespace PcPowerCtl.Tests
         }
 
         [Fact]
-        public async Task Choosing_a_button_makes_it_the_profile_of_the_current_source()
+        public async Task Choosing_a_button_running_a_profile_or_reapplying_changes_no_link()
         {
             await _rig.Controller.StartAsync(applyProfile: false);
 
             await _vm.SelectProfileAsync("silent");
+            await _vm.ReapplyCommand.ExecuteAsync(null);
+            _vm.EditedProfileId = "silent";
+            await _vm.Editor.ApplyCommand.ExecuteAsync(null);
 
-            Assert.Equal("silent", _vm.Links.Single(l => l.Source == PowerSource.Ac).SelectedId);
-            Assert.Equal("AC · Battery", _vm.Profiles[0].Hint);
-            Assert.Equal(string.Empty, _vm.Profiles[1].Hint);
+            Assert.Equal("silent", _rig.Settings.Current.ActiveProfileId);
+            Assert.Equal("perf", _vm.Links.Single(l => l.Source == PowerSource.Ac).SelectedId);
+            Assert.Equal("Battery", _vm.Profiles[0].Hint);
+            Assert.Equal("AC", _vm.Profiles[1].Hint);
         }
 
         [Fact]

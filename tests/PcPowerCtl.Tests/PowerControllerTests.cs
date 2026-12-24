@@ -180,31 +180,39 @@ namespace PcPowerCtl.Tests
             Assert.Empty(_rig.Notifier.Shown);
         }
 
-        [Fact]
-        public async Task A_manual_choice_becomes_the_profile_of_the_current_source()
+        private (string? Ac, string? UsbC, string? Battery, string? Ups) Links()
         {
+            AppSettings s = _rig.Settings.Current;
+            return (s.AcProfileId, s.UsbCProfileId, s.BatteryProfileId, s.UpsProfileId);
+        }
+
+        [Theory]
+        [InlineData(PowerSource.Ac)]
+        [InlineData(PowerSource.UsbC)]
+        [InlineData(PowerSource.Battery)]
+        [InlineData(PowerSource.Ups)]
+        public async Task A_choice_changes_no_link_on_any_source(PowerSource source)
+        {
+            WithUps()(source == PowerSource.UsbC ? "usbc" : "ac");
+            _rig.Line.IsOnline = source != PowerSource.Battery;
+            _rig.Ups.Set(grid: source != PowerSource.Ups);
             await _rig.Controller.StartAsync(applyProfile: true);
+            Assert.Equal(source, _rig.Controller.Source);
+            var links = Links();
 
-            await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual); // on AC
-            Assert.Equal("silent", _rig.Settings.Current.AcProfileId);
-            Assert.Equal("silent", _rig.Settings.Current.BatteryProfileId); // untouched
-
-            _rig.Line.IsOnline = false;
-            await _rig.Controller.CheckSourceAsync();
-            await _rig.Controller.ApplyAsync("perf", ApplyReason.Manual); // on battery
-            Assert.Equal("perf", _rig.Settings.Current.BatteryProfileId);
-            Assert.Equal("silent", _rig.Settings.Current.AcProfileId);
-
-            _rig.Line.IsOnline = true;
-            await _rig.Controller.CheckSourceAsync();
-            Assert.Equal("silent", _rig.Settings.Current.ActiveProfileId);
-            _rig.Line.IsOnline = false;
-            await _rig.Controller.CheckSourceAsync();
-            Assert.Equal("perf", _rig.Settings.Current.ActiveProfileId);
+            foreach (ApplyReason reason in new[] { ApplyReason.Manual, ApplyReason.CommandLine })
+            {
+                foreach (string profile in new[] { "silent", "perf", "ups" })
+                {
+                    await _rig.Controller.ApplyAsync(profile, reason);
+                    Assert.Equal(profile, Active);
+                    Assert.Equal(links, Links());
+                }
+            }
         }
 
         [Fact]
-        public async Task A_manual_choice_links_a_source_that_had_none()
+        public async Task A_choice_links_no_source_that_had_none()
         {
             _rig.Settings.TryUpdate(s => s.BatteryProfileId = null);
             _rig.Line.IsOnline = false;
@@ -212,21 +220,23 @@ namespace PcPowerCtl.Tests
 
             await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
 
-            Assert.Equal("silent", _rig.Settings.Current.BatteryProfileId);
+            Assert.Null(_rig.Settings.Current.BatteryProfileId);
         }
 
         [Fact]
-        public async Task A_manual_choice_on_usbc_becomes_the_usbc_profile()
+        public async Task A_manual_choice_holds_only_until_the_source_changes()
         {
-            _rig.Settings.TryUpdate(s => s.SourceDetectionCommand = "detect");
-            _rig.Runner.Answer = command => Task.FromResult(command == "detect" ? FakeRunner.Ok("usbc") : FakeRunner.Ok());
-            await _rig.Controller.StartAsync(applyProfile: false);
+            await _rig.Controller.StartAsync(applyProfile: true);
+            await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
+            await _rig.Controller.CheckSourceAsync(); // still AC
+            Assert.Equal("silent", Active);
 
-            await _rig.Controller.ApplyAsync("perf", ApplyReason.Manual);
+            _rig.Line.IsOnline = false;
+            await _rig.Controller.CheckSourceAsync();
+            _rig.Line.IsOnline = true;
+            await _rig.Controller.CheckSourceAsync();
 
-            Assert.Equal("perf", _rig.Settings.Current.UsbCProfileId);
-            Assert.Equal("perf", _rig.Settings.Current.AcProfileId);
-            Assert.Equal("silent", _rig.Settings.Current.BatteryProfileId);
+            Assert.Equal("perf", Active); // what the settings link to AC
         }
 
         [Fact]
@@ -244,31 +254,6 @@ namespace PcPowerCtl.Tests
             await _rig.Controller.CheckSourceAsync();
 
             Assert.Equal("perf", _rig.Settings.Current.ActiveProfileId);
-        }
-
-        [Fact]
-        public async Task A_manual_choice_before_the_source_is_known_links_nothing()
-        {
-            await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
-
-            Assert.Equal("silent", _rig.Settings.Current.ActiveProfileId);
-            Assert.Equal("perf", _rig.Settings.Current.AcProfileId);
-        }
-
-        [Fact]
-        public async Task A_manual_choice_while_detection_fails_links_nothing()
-        {
-            // The source only counts as AC: it may well be the USB-C charger.
-            _rig.Settings.TryUpdate(s => s.SourceDetectionCommand = "detect");
-            _rig.Runner.Answer = command => Task.FromResult(command == "detect" ? FakeRunner.Exit(1) : FakeRunner.Ok());
-            await _rig.Controller.StartAsync(applyProfile: false);
-            Assert.NotNull(_rig.Controller.SourceProblem);
-
-            await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
-
-            Assert.Equal("silent", _rig.Settings.Current.ActiveProfileId);
-            Assert.Equal("perf", _rig.Settings.Current.AcProfileId);
-            Assert.Null(_rig.Settings.Current.UsbCProfileId);
         }
 
         [Fact]
@@ -425,19 +410,6 @@ namespace PcPowerCtl.Tests
 
             Assert.Equal(PowerSource.Ups, _rig.Controller.Source);
             Assert.Empty(_rig.Notifier.Shown);
-        }
-
-        [Fact]
-        public async Task A_manual_choice_on_the_ups_becomes_the_ups_profile()
-        {
-            WithUps();
-            _rig.Ups.Set(grid: false);
-            await _rig.Controller.StartAsync(applyProfile: false);
-
-            await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
-
-            Assert.Equal("silent", _rig.Settings.Current.UpsProfileId);
-            Assert.Equal("perf", _rig.Settings.Current.AcProfileId);
         }
 
         [Fact]
