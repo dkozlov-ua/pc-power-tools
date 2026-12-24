@@ -112,6 +112,84 @@ namespace PcPowerCtl.Tests
         }
 
         [Fact]
+        public void The_ups_can_be_linked_only_once_one_is_chosen()
+        {
+            SourceLinkViewModel link = _vm.Links.Single(l => l.Source == PowerSource.Ups);
+            Assert.Equal("On UPS", link.Label);
+            Assert.False(link.IsEnabled);
+            Assert.False(_vm.Ups.CanChoose);
+
+            _rig.Ups.Set(grid: true);
+            Assert.True(_vm.Ups.CanChoose);
+            Assert.Equal(["None", "Desk UPS"], _vm.Ups.Choices.Select(c => c.Name));
+            Assert.Equal("Choose the UPS the AC adapter is plugged into.", _vm.Ups.Status);
+            _vm.Ups.SelectedKey = "ups/1";
+
+            Assert.Equal(("ups/1", "Desk UPS"), (_rig.Settings.Current.UpsKey, _rig.Settings.Current.UpsTitle));
+            Assert.True(link.IsEnabled);
+            link.SelectedId = "silent";
+            Assert.Equal("silent", _rig.Settings.Current.UpsProfileId);
+            Assert.Equal("Battery · UPS", _vm.Profiles[0].Hint);
+        }
+
+        [Fact]
+        public void The_chosen_ups_stays_in_the_list_while_it_is_not_found()
+        {
+            _rig.Ups.Set(grid: true);
+            _vm.Ups.SelectedKey = "ups/1";
+
+            _rig.Ups.State = new UpsState { HasCode = true, Problem = "UPS Tools is not heard." };
+            _rig.Settings.TryUpdate(s => s.NotifyOnSourceChange = false); // any refresh
+
+            Assert.Equal(["None", "Desk UPS"], _vm.Ups.Choices.Select(c => c.Name));
+            Assert.Equal("ups/1", _vm.Ups.SelectedKey);
+            _vm.Ups.SelectedKey = null; // a combo box letting go of its selection
+            Assert.Equal("ups/1", _rig.Settings.Current.UpsKey);
+            Assert.True(_vm.Ups.HasProblem);
+
+            _vm.Ups.SelectedKey = ProfileChoice.NoneId;
+            Assert.Equal((null, null), (_rig.Settings.Current.UpsKey, _rig.Settings.Current.UpsTitle));
+        }
+
+        [Fact]
+        public void The_state_of_the_ups_is_told()
+        {
+            _rig.Settings.TryUpdate(s => s.UpsKey = "ups/1");
+            Assert.Equal("Enter the sharing code to follow it.", _vm.Ups.Status);
+            _rig.Ups.Set(grid: true);
+            Assert.Equal("On the grid. Read through DESK.", _vm.Ups.Status);
+            _rig.Ups.Set(grid: false);
+            Assert.Equal("The grid is lost: running on its battery. Read through DESK.", _vm.Ups.Status);
+            _rig.Ups.Set(grid: null, answering: false);
+            Assert.Equal("Waiting for its first reading…", _vm.Ups.Status);
+            _rig.Ups.State = new UpsState { HasCode = true, GridPresent = false, Problem = "Gone." };
+            _rig.Settings.TryUpdate(s => s.NotifyOnSourceChange = false);
+            Assert.StartsWith("Not answering. The grid was lost", _vm.Ups.Status, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task The_sharing_code_is_sent_once_and_not_kept()
+        {
+            Assert.False(_vm.Ups.SaveCodeCommand.CanExecute(null));
+            _vm.Ups.Code = "wrong";
+            _rig.Ups.Refusal = "That is not a sharing code.";
+            await _vm.Ups.SaveCodeCommand.ExecuteAsync(null);
+            Assert.Equal("That is not a sharing code.", _vm.Ups.CodeProblem);
+            Assert.Equal("wrong", _vm.Ups.Code); // to correct it
+
+            _rig.Ups.Refusal = null;
+            _vm.Ups.Code = FakeUpsSharer.Code;
+            Assert.False(_vm.Ups.HasCodeProblem);
+            await _vm.Ups.SaveCodeCommand.ExecuteAsync(null);
+            Assert.Equal([FakeUpsSharer.Code], _rig.Ups.Codes);
+            Assert.Equal(string.Empty, _vm.Ups.Code);
+            Assert.True(_vm.Ups.HasCode);
+
+            await _vm.Ups.ForgetCodeCommand.ExecuteAsync(null);
+            Assert.False(_vm.Ups.HasCode);
+        }
+
+        [Fact]
         public async Task The_current_source_is_shown()
         {
             Assert.Equal("…", _vm.SourceText);

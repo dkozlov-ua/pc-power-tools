@@ -317,6 +317,144 @@ namespace PcPowerCtl.Tests
             Assert.Equal("usbc", _rig.Runner.Ran.Last().Environment!["PCPOWERCTL_POWER_SOURCE"]);
         }
 
+        /// <summary>A UPS profile, and a detection command that prints what the returned action sets.</summary>
+        private Action<string> WithUps()
+        {
+            string charger = "ac";
+            _rig.Settings.TryUpdate(s =>
+            {
+                s.Profiles.Add(new PowerProfile { Id = "ups", Name = "On UPS", Steps = [new() { Command = "ups-1" }] });
+                s.UpsKey = "ups/1";
+                s.UpsProfileId = "ups";
+                s.UsbCProfileId = "silent";
+                s.SourceDetectionCommand = "detect";
+            });
+            _rig.Runner.Answer = command => Task.FromResult(command == "detect" ? FakeRunner.Ok(charger) : FakeRunner.Ok());
+            return c => charger = c;
+        }
+
+        private string? Active => _rig.Settings.Current.ActiveProfileId;
+
+        [Fact]
+        public async Task On_the_ac_adapter_the_ups_losing_the_grid_switches_to_the_ups_profile_and_back()
+        {
+            WithUps();
+            _rig.Ups.Set(grid: true);
+            await _rig.Controller.StartAsync(applyProfile: true);
+            Assert.Equal("perf", Active);
+
+            _rig.Ups.Set(grid: false);
+            Eventually.True(() => _rig.Runner.Commands.Contains("ups-1"), "the switch to the UPS profile");
+            Assert.Equal(PowerSource.Ups, _rig.Controller.Source);
+            Assert.Equal("ups", _rig.Runner.Ran.Last().Environment!["PCPOWERCTL_POWER_SOURCE"]);
+            Assert.Equal(("Power source: UPS", "Switching to On UPS."), _rig.Notifier.Shown.Last());
+
+            _rig.Ups.Set(grid: true);
+            Eventually.True(() => Active == "perf", "the switch back to the AC profile");
+            Assert.Equal(PowerSource.Ac, _rig.Controller.Source);
+        }
+
+        [Theory]
+        [InlineData(false, "ac", PowerSource.Battery)]
+        [InlineData(true, "usbc", PowerSource.UsbC)]
+        public async Task On_battery_or_usbc_the_ups_is_ignored(bool online, string charger, PowerSource expected)
+        {
+            WithUps()(charger);
+            _rig.Line.IsOnline = online;
+            _rig.Ups.Set(grid: true);
+            await _rig.Controller.StartAsync(applyProfile: true);
+            Assert.Equal("silent", Active);
+            _rig.Runner.Ran.Clear();
+
+            foreach (bool grid in new[] { false, true, false })
+            {
+                _rig.Ups.Set(grid);
+                await _rig.Controller.CheckSourceAsync();
+            }
+            Thread.Sleep(200); // the settled looks the UPS's changes asked for
+
+            Assert.Equal(expected, _rig.Controller.Source);
+            Assert.DoesNotContain(_rig.Runner.Commands, c => c != "detect");
+            Assert.Empty(_rig.Notifier.Shown);
+        }
+
+        [Fact]
+        public async Task The_grid_coming_back_while_unplugged_changes_nothing_until_the_ac_adapter_is_back()
+        {
+            WithUps();
+            _rig.Ups.Set(grid: false);
+            await _rig.Controller.StartAsync(applyProfile: true);
+            Assert.Equal("ups", Active);
+
+            _rig.Line.IsOnline = false;
+            await _rig.Controller.CheckSourceAsync();
+            Assert.Equal("silent", Active);
+            _rig.Ups.Set(grid: true);
+            await _rig.Controller.CheckSourceAsync();
+            Assert.Equal("silent", Active);
+
+            _rig.Line.IsOnline = true;
+            await _rig.Controller.CheckSourceAsync();
+            Assert.Equal("perf", Active);
+        }
+
+        [Fact]
+        public async Task Plugging_the_ac_adapter_in_during_an_outage_goes_straight_to_the_ups_profile()
+        {
+            WithUps();
+            _rig.Line.IsOnline = false;
+            _rig.Ups.Set(grid: false);
+            await _rig.Controller.StartAsync(applyProfile: true);
+
+            _rig.Line.IsOnline = true;
+            await _rig.Controller.CheckSourceAsync();
+
+            Assert.Equal("ups", Active);
+            Assert.DoesNotContain("perf-1", _rig.Runner.Commands);
+        }
+
+        [Fact]
+        public async Task A_ups_that_stops_answering_changes_nothing()
+        {
+            WithUps();
+            _rig.Ups.Set(grid: false);
+            await _rig.Controller.StartAsync(applyProfile: true);
+
+            _rig.Ups.Set(grid: false, answering: false);
+            await _rig.Controller.CheckSourceAsync();
+
+            Assert.Equal(PowerSource.Ups, _rig.Controller.Source);
+            Assert.Empty(_rig.Notifier.Shown);
+        }
+
+        [Fact]
+        public async Task A_manual_choice_on_the_ups_becomes_the_ups_profile()
+        {
+            WithUps();
+            _rig.Ups.Set(grid: false);
+            await _rig.Controller.StartAsync(applyProfile: false);
+
+            await _rig.Controller.ApplyAsync("silent", ApplyReason.Manual);
+
+            Assert.Equal("silent", _rig.Settings.Current.UpsProfileId);
+            Assert.Equal("perf", _rig.Settings.Current.AcProfileId);
+        }
+
+        [Fact]
+        public async Task A_charger_swap_while_on_the_ups_is_found_without_a_status_change()
+        {
+            Action<string> charger = WithUps();
+            _rig.Ups.Set(grid: false);
+            using PowerController controller = Rechecking();
+            await controller.StartAsync(applyProfile: true);
+            Assert.Equal(PowerSource.Ups, controller.Source);
+
+            charger("usbc");
+
+            Eventually.True(() => Active == "silent", "the switch to the USB-C profile");
+            Assert.Equal(PowerSource.UsbC, controller.Source);
+        }
+
         private PowerController Rechecking() =>
             new(_rig.Settings, _rig.Reader, _rig.Runner, _rig.Hub, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100));
 

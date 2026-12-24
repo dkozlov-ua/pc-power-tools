@@ -47,6 +47,7 @@ namespace PcPowerCtl.ViewModels
             Update = new UpdateViewModel(updater, exit);
             Editor = new ProfileEditorViewModel(service, id => SelectProfileAsync(id));
             Scripts = new ScriptsViewModel(service);
+            Ups = new UpsViewModel(service);
             Links = new ReadOnlyCollection<SourceLinkViewModel>(Enum.GetValues<PowerSource>()
                 .Select(source => new SourceLinkViewModel(source, LinkChoices, Link))
                 .ToList());
@@ -65,6 +66,9 @@ namespace PcPowerCtl.ViewModels
 
         public ScriptsViewModel Scripts { get; }
 
+        /// <summary>The UPS the AC adapter is plugged into.</summary>
+        public UpsViewModel Ups { get; }
+
         /// <summary>The big buttons, one per profile.</summary>
         public ObservableCollection<ProfileButtonViewModel> Profiles { get; } = [];
 
@@ -74,7 +78,7 @@ namespace PcPowerCtl.ViewModels
         /// <summary>Every profile: which one the editor shows.</summary>
         public ObservableCollection<ProfileChoice> EditChoices { get; } = [];
 
-        /// <summary>AC, USB-C, battery.</summary>
+        /// <summary>AC, USB-C, battery, UPS.</summary>
         public ReadOnlyCollection<SourceLinkViewModel> Links { get; }
 
         public IRelayCommand NewProfileCommand { get; }
@@ -113,7 +117,7 @@ namespace PcPowerCtl.ViewModels
         }
 
         private string _sourceText = "…";
-        /// <summary>The power source now: "AC adapter", "USB-C", "Battery".</summary>
+        /// <summary>The power source now: "AC adapter", "USB-C", "Battery", "UPS".</summary>
         public string SourceText
         {
             get => _sourceText;
@@ -310,7 +314,7 @@ namespace PcPowerCtl.ViewModels
                 }
                 button.Name = profile.DisplayName;
                 button.Color = profile.Color;
-                var linked = sources.Where(src => s.LinkedProfileId(src) == profile.Id && (src != PowerSource.UsbC || s.CanDetectUsbC));
+                var linked = sources.Where(src => s.LinkedProfileId(src) == profile.Id && s.CanBeOn(src));
                 button.Hint = string.Join(" · ", linked.Select(PowerSourceText.Abbreviation));
                 button.ShowActive(profile.Id == s.ActiveProfileId);
             }
@@ -322,7 +326,7 @@ namespace PcPowerCtl.ViewModels
             ChoiceList.Sync(EditChoices, named);
             foreach (SourceLinkViewModel link in Links)
             {
-                link.IsEnabled = CanEdit && (link.Source != PowerSource.UsbC || s.CanDetectUsbC);
+                link.IsEnabled = CanEdit && s.CanBeOn(link.Source);
                 link.ShowLinked(s.LinkedProfileId(link.Source));
             }
 
@@ -332,6 +336,7 @@ namespace PcPowerCtl.ViewModels
             OnPropertyChanged(nameof(EditedProfileId));
             Editor.Show(s.Find(edited));
             Scripts.Refresh();
+            Ups.Refresh();
 
             SetProperty(ref _detectionCommand, s.SourceDetectionCommand, nameof(DetectionCommand));
             SetProperty(ref _detectionElevated, s.SourceDetectionElevated, nameof(DetectionElevated));
@@ -361,6 +366,7 @@ namespace PcPowerCtl.ViewModels
             ApplyStatus status = _service.Status;
             Status = status.Message;
             IsStatusError = status.IsError;
+            Ups.Refresh();
         }
 
         /// <summary>The window hid: forget what was half-done in it.</summary>

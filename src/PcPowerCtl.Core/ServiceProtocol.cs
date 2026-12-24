@@ -96,6 +96,8 @@ namespace PcPowerCtl.Core
         public const string DetectType = "Detect";
         /// <summary>Replaces the settings with <see cref="Settings"/>, built on <see cref="BaseRevision"/>.</summary>
         public const string UpdateType = "Update";
+        /// <summary>Saves <see cref="UpsCode"/>, UPS Tools' sharing code, or forgets it when that is null.</summary>
+        public const string SetUpsCodeType = "SetUpsCode";
 
         public int Id { get; set; }
 
@@ -108,6 +110,9 @@ namespace PcPowerCtl.Core
         public AppSettings? Settings { get; set; }
 
         public long BaseRevision { get; set; }
+
+        /// <summary>Only ever sent to the service: it never sends the code back, and never logs it.</summary>
+        public string? UpsCode { get; set; }
     }
 
     /// <summary>What the service sends: a reply to a request, the state, or a notification to show.</summary>
@@ -162,6 +167,8 @@ namespace PcPowerCtl.Core
         public string? SourceProblem { get; set; }
 
         public ApplyStatus Status { get; set; } = ApplyStatus.None;
+
+        public UpsState Ups { get; set; } = new();
 
         /// <summary>Elevated commands that would be refused, and why.</summary>
         public List<CommandWarning> Warnings { get; set; } = [];

@@ -76,7 +76,8 @@ namespace PcPowerCtl.ViewModels
 
         public string Label { get; } = "On " + PowerSourceText.Describe(source).ToLowerInvariant()
             .Replace("ac adapter", "AC adapter", StringComparison.Ordinal)
-            .Replace("usb-c", "USB-C", StringComparison.Ordinal);
+            .Replace("usb-c", "USB-C", StringComparison.Ordinal)
+            .Replace("ups", "UPS", StringComparison.Ordinal);
 
         public ObservableCollection<ProfileChoice> Choices { get; } = choices;
 

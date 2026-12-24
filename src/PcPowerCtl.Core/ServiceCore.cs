@@ -27,24 +27,28 @@ namespace PcPowerCtl.Core
         private readonly PowerController _controller;
         private readonly NotificationHub _notifications;
         private readonly Func<bool, CommandContext?>? _contexts;
+        private readonly IUpsWatcher? _ups;
         private readonly object _warningsSync = new();
         private long _warningsRevision = -1;
         private readonly Stopwatch _warningsAge = new();
         private List<CommandWarning> _warnings = [];
 
         /// <param name="contexts">Where an elevated command would run, to say in advance which would be refused; null: no warnings.</param>
+        /// <param name="ups">Follows the chosen UPS; null: there is none to follow.</param>
         public ServiceCore(SettingsStore settings, PowerController controller, NotificationHub notifications,
-            Func<bool, CommandContext?>? contexts, string dataFolder, string scriptsFolder)
+            Func<bool, CommandContext?>? contexts, string dataFolder, string scriptsFolder, IUpsWatcher? ups = null)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _controller = controller ?? throw new ArgumentNullException(nameof(controller));
             _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
             _contexts = contexts;
+            _ups = ups;
             DataFolder = dataFolder;
             ScriptsFolder = scriptsFolder;
             _settings.Changed += RaiseStateChanged;
             _controller.StateChanged += RaiseStateChanged;
             _notifications.Shown += RaiseNotification;
+            if (_ups != null) _ups.Changed += RaiseStateChanged;
         }
 
         public string DataFolder { get; }
@@ -61,6 +65,8 @@ namespace PcPowerCtl.Core
         /// <summary>A notification to show the user: title, text. Raised on any thread.</summary>
         public event Action<string, string>? Notification;
 
+        public UpsState Ups => _ups?.State ?? new UpsState();
+
         public ServiceState State()
         {
             var (settings, revision) = _settings.Snapshot;
@@ -72,6 +78,7 @@ namespace PcPowerCtl.Core
                 Source = _controller.Source,
                 SourceProblem = _controller.SourceProblem,
                 Status = _controller.Status,
+                Ups = Ups,
                 Warnings = Warnings(settings, revision),
                 DataFolder = DataFolder,
                 ScriptsFolder = ScriptsFolder,
@@ -84,6 +91,17 @@ namespace PcPowerCtl.Core
             ReplaceResult result = _settings.TryReplace(proposed, baseRevision, (current, next) => ElevationPolicy.Check(current, next, rights));
             if (result.Outcome == ReplaceOutcome.Refused) Log.Info($"ServiceCore: an update was refused ({rights}): {result.Problem}");
             return result;
+        }
+
+        /// <summary>
+        /// Saves UPS Tools' sharing code, or forgets it when blank. Returns why not; null when it
+        /// did. It takes the right to change settings, no more: a false UPS could at most switch
+        /// between the AC and UPS profiles, which anyone signed in may do anyway.
+        /// </summary>
+        public string? SetUpsCode(string? code, ClientRights rights)
+        {
+            if (rights < ClientRights.Edit) return ElevationPolicy.NeedsAccount;
+            return _ups == null ? "The UPS cannot be followed here." : _ups.SetCode(code);
         }
 
         public Task<ApplyResult> ApplyAsync(string profileId) => _controller.ApplyAsync(profileId, ApplyReason.Manual);
@@ -100,7 +118,8 @@ namespace PcPowerCtl.Core
         /// <summary>
         /// <c>--profile-set-for</c>: the profile linked to <paramref name="source"/>, for the time
         /// being. Like <c>--profile-set</c>, it changes no link: the next source change switches
-        /// as before. Without a detection command USB-C has no profile, as in the window.
+        /// as before. Without a detection command USB-C has no profile, and without a chosen UPS
+        /// neither does the UPS, as in the window.
         /// </summary>
         public Task<ApplyResult> ApplyBySourceAsync(PowerSource source)
         {
@@ -110,6 +129,11 @@ namespace PcPowerCtl.Core
             {
                 return Task.FromResult(new ApplyResult(ApplyOutcome.UnknownProfile,
                     "USB-C has no profile: without a USB-C detection command, line power is always the AC adapter."));
+            }
+            if (!settings.CanBeOn(source))
+            {
+                return Task.FromResult(new ApplyResult(ApplyOutcome.UnknownProfile,
+                    $"{described} has no profile: no UPS is chosen in the settings."));
             }
             PowerProfile? profile = settings.Find(settings.LinkedProfileId(source));
             return profile == null
@@ -197,6 +221,7 @@ namespace PcPowerCtl.Core
             _settings.Changed -= RaiseStateChanged;
             _controller.StateChanged -= RaiseStateChanged;
             _notifications.Shown -= RaiseNotification;
+            if (_ups != null) _ups.Changed -= RaiseStateChanged;
         }
     }
 }

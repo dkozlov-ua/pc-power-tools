@@ -33,6 +33,8 @@ namespace PcPowerCtl.Core
         internal const int MaxNameLength = 40;
         internal const int MaxCommandLength = 8191; // cmd.exe's command-line limit
         internal const int MaxScripts = 50;
+        internal const int MaxUpsKeyLength = 200;
+        internal const int MaxUpsTitleLength = 80;
 
         private static readonly JsonSerializerOptions ReadOptions = new()
         {
@@ -263,6 +265,8 @@ namespace PcPowerCtl.Core
             settings.SchemaVersion = Math.Max(settings.SchemaVersion, AppSettings.CurrentSchemaVersion);
             settings.Profiles = (settings.Profiles ?? []).Where(p => p != null).Take(MaxProfiles).ToList();
             settings.SourceDetectionCommand = Bound(settings.SourceDetectionCommand, MaxCommandLength);
+            settings.UpsKey = string.IsNullOrWhiteSpace(settings.UpsKey) || settings.UpsKey.Length > MaxUpsKeyLength ? null : settings.UpsKey;
+            settings.UpsTitle = settings.UpsKey == null ? null : Bound(settings.UpsTitle, MaxUpsTitleLength);
 
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (PowerProfile profile in settings.Profiles)

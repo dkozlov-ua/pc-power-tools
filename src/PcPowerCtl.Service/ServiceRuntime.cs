@@ -21,6 +21,7 @@ namespace PcPowerCtl.Service
         private readonly SettingsStore _settings;
         private readonly ScriptFolder _scripts;
         private readonly Simulator? _simulator;
+        private readonly IUpsWatcher _ups;
         private readonly PowerController _controller;
         private readonly ServiceCore _core;
         private readonly ServiceServer? _server;
@@ -37,16 +38,21 @@ namespace PcPowerCtl.Service
             SyncScripts();
             _settings.Changed += SyncScripts;
 
+            // Under the simulator the network is left alone: the UPSes on it are not the test's.
+            _ups = simulator != null
+                ? new SimulatedUps(simulator, _settings, AppPaths.UpsCodeFile)
+                : new UpsListener(_settings, AppPaths.UpsCodeFile);
             var reader = new PowerSourceReader(simulator ?? (IPowerLine)new WindowsPowerLine(), runner, () =>
             {
                 AppSettings current = _settings.Current;
                 return (current.SourceDetectionCommand, current.SourceDetectionElevated);
-            });
+            }, () => _ups.IsGridLost);
             var notifications = new NotificationHub();
             _controller = new PowerController(_settings, reader, runner, notifications,
                 simulator != null ? TimeSpan.FromMilliseconds(300) : null,
                 simulator != null ? TimeSpan.FromSeconds(1) : null);
-            _core = new ServiceCore(_settings, _controller, notifications, contexts, AppPaths.DataDir, AppPaths.ScriptsDir);
+            _core = new ServiceCore(_settings, _controller, notifications, contexts, AppPaths.DataDir, AppPaths.ScriptsDir, _ups);
+            _ups.GridChanged += _controller.PowerStatusChanged;
             if (pipeName != null) _server = new ServiceServer(_core, pipeName, Version, fixedRights);
         }
 
@@ -90,6 +96,7 @@ namespace PcPowerCtl.Service
         {
             _server?.Start();
             if (_simulator != null) _simulator.PowerStatusChanged += _controller.PowerStatusChanged;
+            _ups.Start();
             bool apply = !_installed || SessionContexts.HasUser();
             _ = RunAsync(() => _controller.StartAsync(apply), "startup");
             Log.Info("ServiceRuntime: started.");
@@ -139,8 +146,10 @@ namespace PcPowerCtl.Service
         {
             _settings.Changed -= SyncScripts;
             if (_simulator != null) _simulator.PowerStatusChanged -= _controller.PowerStatusChanged;
+            _ups.GridChanged -= _controller.PowerStatusChanged;
             _server?.Dispose();
             _core.Dispose();
+            _ups.Dispose();
             _controller.Dispose();
             _simulator?.Dispose();
             Log.Info("ServiceRuntime: stopped.");

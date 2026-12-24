@@ -111,6 +111,56 @@ namespace PcPowerCtl.Tests
         }
 
         [Fact]
+        public async Task The_ups_has_a_profile_only_once_one_is_chosen()
+        {
+            using ServiceServer server = Serve(ClientRights.Use);
+            _rig.Settings.TryUpdate(s => s.UpsProfileId = "silent");
+
+            ApplyResult? without = await ProfileCommandChannel.SendForSourceAsync(PowerSource.Ups, TimeSpan.FromSeconds(5), _pipe, verifyServer: false);
+            Assert.Equal(ApplyOutcome.UnknownProfile, without?.Outcome);
+            Assert.Contains("no UPS is chosen", without?.Message, StringComparison.Ordinal);
+
+            _rig.Settings.TryUpdate(s => s.UpsKey = "ups/1");
+            ApplyResult? with = await ProfileCommandChannel.SendForSourceAsync(PowerSource.Ups, TimeSpan.FromSeconds(5), _pipe, verifyServer: false);
+            Assert.Equal(ApplyOutcome.Succeeded, with?.Outcome);
+            Assert.Equal(["silent-1"], _rig.Runner.Commands);
+        }
+
+        [Theory]
+        [InlineData(ClientRights.Use, false)]
+        [InlineData(ClientRights.Edit, true)]
+        [InlineData(ClientRights.Admin, true)]
+        public async Task The_sharing_code_takes_the_right_to_change_settings(ClientRights rights, bool allowed)
+        {
+            using ServiceServer server = Serve(rights);
+            using ServiceClient client = await ConnectAsync();
+
+            ServiceMessage? reply = await client.RequestAsync(
+                new ServiceRequest { Type = ServiceRequest.SetUpsCodeType, UpsCode = FakeUpsSharer.Code }, TimeSpan.FromSeconds(5));
+
+            Assert.Equal(allowed ? null : ElevationPolicy.NeedsAccount, reply?.Error);
+            Assert.Equal(allowed ? [FakeUpsSharer.Code] : [], _rig.Ups.Codes);
+        }
+
+        [Fact]
+        public async Task The_window_sees_the_ups_over_the_pipe_as_it_changes()
+        {
+            using ServiceServer server = Serve(ClientRights.Edit);
+            using var window = new RemotePowerService(_pipe, verifyServer: false);
+            window.Start();
+            Eventually.True(() => window.IsConnected, "the connection");
+
+            Assert.Null(await window.SetUpsCodeAsync("code"));
+            Eventually.True(() => window.Ups.HasCode, "the code to count as saved");
+            _rig.Ups.Set(grid: false);
+            Eventually.True(() => window.Ups is { GridPresent: false, IsAnswering: true, Via: "DESK" }, "the lost grid");
+            Assert.Equal([new UpsChoice("ups/1", "Desk UPS")], window.Ups.Found);
+
+            _rig.Ups.Refusal = "no good";
+            Assert.Equal("no good", await window.SetUpsCodeAsync("code"));
+        }
+
+        [Fact]
         public async Task A_source_request_without_a_source_is_refused()
         {
             using ServiceServer server = Serve();
@@ -127,6 +177,7 @@ namespace PcPowerCtl.Tests
         [InlineData("ac", PowerSource.Ac)]
         [InlineData(" AC ", PowerSource.Ac)]
         [InlineData("usbc", PowerSource.UsbC)]
+        [InlineData("UPS", PowerSource.Ups)]
         [InlineData("USB-C", PowerSource.UsbC)]
         [InlineData("typec", PowerSource.UsbC)]
         [InlineData("Type-C", PowerSource.UsbC)]

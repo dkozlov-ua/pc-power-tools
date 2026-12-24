@@ -1,9 +1,9 @@
 # PC Power Ctl
 
 A tray app for Windows that switches your PC between **power profiles**, and switches
-automatically when the power source changes: AC adapter, USB-C charger or battery. It looks and
-works like [G-Helper](https://github.com/dkozlov-ua/g-helper)'s and
-[Gloam](https://github.com/dkozlov-ua/gloam)'s flyout.
+automatically when the power source changes: AC adapter, USB-C charger, battery, or a UPS that
+has lost the grid. It looks and works like [G-Helper](https://github.com/dkozlov-ua/g-helper)'s
+and [Gloam](https://github.com/dkozlov-ua/gloam)'s flyout.
 
 It works on any PC because it never touches the hardware itself. A profile is a list of
 **commands you write**, run in order when you switch to it: change the
@@ -20,7 +20,8 @@ which runs as you and shows and changes what the service does.
 - **Profiles.** As many as you like, each with a name, a colour and its commands. Click one to
   switch to it; its commands run in order, and the first that fails or runs past its timeout
   stops the rest (you get a notification saying which one and why).
-- **Power source links.** Pick the profile for *On AC adapter*, *On USB-C* and *On battery*.
+- **Power source links.** Pick the profile for *On AC adapter*, *On USB-C*, *On battery* and
+  *On UPS*.
   When the PC switches source, you get a notification and the linked profile is applied. A
   profile you pick by hand becomes the one for the source the PC is on, as in G-Helper; one set
   with `--profile-set` or `--profile-set-for` stays only until the source next changes.
@@ -80,7 +81,7 @@ documentation for the exact switches.
   | Variable | Value |
   |---|---|
   | `PCPOWERCTL_PROFILE_NAME` | the profile being applied |
-  | `PCPOWERCTL_POWER_SOURCE` | `ac`, `usbc` or `battery` |
+  | `PCPOWERCTL_POWER_SOURCE` | `ac`, `usbc`, `battery` or `ups` |
   | `PCPOWERCTL_REASON` | `startup`, `manual`, `power-source` or `command-line` (`detect` for the detection command) |
   | `PCPOWERCTL_SCRIPTS` | the scripts folder, `%ProgramData%\PcPowerCtl\scripts` |
 
@@ -164,6 +165,36 @@ and the command is `powershell -NoProfile -ExecutionPolicy Bypass -File "%PCPOWE
 with the script kept under *Scripts*. Tick *Run as administrator* if your vendor's tool needs it.
 If it fails or prints anything else, the source counts as AC and the window says why.
 
+## UPS
+
+When the AC adapter is plugged into a UPS and the grid goes, Windows still sees line power. With
+[UPS Tools](https://github.com/dkozlov-ua/ups-tools) watching the UPS, PC Power Ctl can tell:
+
+- On the **AC adapter**, the source becomes **UPS** when the UPS loses the grid, and the AC
+  adapter again when the grid is back.
+- On **battery** or **USB-C**, the UPS is ignored. Plugging the AC adapter in during an outage
+  goes straight to the UPS's profile.
+
+To set it up, turn on *Configuration > Network sharing* in UPS Tools, copy its **sharing code**
+into *Power source* in PC Power Ctl's settings, then choose the UPS from the list and a profile
+for *On UPS*. The UPS may be connected to UPS Tools on this PC, on another one or on a phone: the
+service hears which device has it and reads it through that one. It only listens. It never
+connects to the UPS and never takes it over from UPS Tools.
+
+- The switch comes as soon as UPS Tools reads the UPS (its *update period*), plus about 2 seconds.
+- **If the UPS stops answering** (UPS Tools isn't running, the UPS is out of its reach), the last
+  known state holds until it answers again, and the settings say so. So a PC on the UPS's profile
+  stays on it even if the grid comes back meanwhile. Before the first reading, it counts as on
+  the grid.
+- Without a USB-C detection command, any charger counts as the AC adapter, for the UPS too.
+- The sharing code is stored encrypted for the service's account, and the window never shows it
+  again. *Forget* deletes it, and the service then stops listening.
+- The setup adds a Windows Firewall rule that lets the service, and only it, receive UPS Tools'
+  announcements (UDP port 47870) from the local network.
+
+If UPS Tools runs `PcPowerCtl.exe --profile-set-for` scripts when the grid goes or comes back,
+remove them: they would switch profiles as well.
+
 ## Command line
 
 ```
@@ -171,7 +202,7 @@ PcPowerCtl.exe                          open the window (of the app already runn
 PcPowerCtl.exe --background             start in the tray only
 PcPowerCtl.exe --admin                  the administrator window (run it as administrator)
 PcPowerCtl.exe --profile-set <name>     switch to a profile and wait for its commands
-PcPowerCtl.exe --profile-set-for <src>  the same for the profile linked to ac, usbc or battery
+PcPowerCtl.exe --profile-set-for <src>  the same for the profile linked to ac, usbc, battery or ups
 ```
 
 `--profile-set` takes a profile's name (case doesn't matter) and asks the service, which runs
@@ -179,11 +210,11 @@ the commands; the tray app needn't be running. Anyone signed in can switch profi
 code: `0` applied, `1` bad arguments, `2` no such profile, `3` a command failed, `4` the
 service didn't answer, `5` another profile was chosen meanwhile.
 
-`--profile-set-for` switches to the profile linked to a power source (`ac`, `usbc` or
-`battery`; `usb-c`, `typec` and `type-c` work too), as if the PC had switched to it, without
+`--profile-set-for` switches to the profile linked to a power source (`ac`, `usbc`,
+`battery` or `ups`; `usb-c`, `typec` and `type-c` work too), as if the PC had switched to it, without
 changing which profile is linked: say, the battery's profile while plugged in. Its exit codes
 are the same; `2` means no profile is linked to that source (USB-C has none without a detection
-command). Neither command changes the links: the next power source change switches as usual.
+command, nor the UPS until one is chosen). Neither command changes the links: the next power source change switches as usual.
 
 ## Building
 

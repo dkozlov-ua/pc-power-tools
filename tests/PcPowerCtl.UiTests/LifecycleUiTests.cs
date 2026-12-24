@@ -74,6 +74,7 @@ public sealed class LifecycleUiTests : IDisposable
         Assert.Equal("perf", _app.Settings()["AcProfileId"]?.GetValue<string>());
 
         Assert.Equal(2, _app.Run("--profile-set-for", "type-c")); // no detection command, so no USB-C profile
+        Assert.Equal(2, _app.Run("--profile-set-for", "ups")); // no UPS chosen
         Assert.Equal(1, _app.Run("--profile-set-for", "moon"));
         Assert.Equal(1, _app.Run("--profile-set-for"));
 

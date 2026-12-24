@@ -34,6 +34,9 @@ namespace PcPowerCtl.Core
 
         ApplyStatus Status { get; }
 
+        /// <summary>The UPS: what was found and how the chosen one is.</summary>
+        UpsState Ups { get; }
+
         /// <summary>Elevated commands the service would refuse to run.</summary>
         IReadOnlyList<CommandWarning> Warnings { get; }
 
@@ -46,7 +49,7 @@ namespace PcPowerCtl.Core
         /// <summary>The settings, the rights, the warnings or <see cref="Problem"/> changed. Raised on any thread.</summary>
         event Action? SettingsChanged;
 
-        /// <summary>The source or the status changed. Raised on any thread.</summary>
+        /// <summary>The source, the status or the UPS changed. Raised on any thread.</summary>
         event Action? StateChanged;
 
         /// <summary>A notification to show: title, text. Raised on any thread.</summary>
@@ -64,6 +67,9 @@ namespace PcPowerCtl.Core
 
         /// <summary>Reads the power source now (Detect).</summary>
         Task<PowerSourceReading> CheckSourceAsync();
+
+        /// <summary>Saves UPS Tools' sharing code, or forgets it when blank. Returns why it could not; null when it did.</summary>
+        Task<string?> SetUpsCodeAsync(string? code);
     }
 
     /// <summary>A <see cref="ServiceCore"/> in this process, used with the rights given.</summary>
@@ -77,7 +83,7 @@ namespace PcPowerCtl.Core
             _core = core ?? throw new ArgumentNullException(nameof(core));
             Rights = rights;
             _core.Settings.Changed += OnSettingsChanged;
-            _core.Controller.StateChanged += OnStateChanged;
+            _core.StateChanged += OnStateChanged;
             _core.Notification += OnNotification;
         }
 
@@ -87,6 +93,7 @@ namespace PcPowerCtl.Core
         public PowerSource? Source => _core.Controller.Source;
         public string? SourceProblem => _core.Controller.SourceProblem;
         public ApplyStatus Status => _core.Controller.Status;
+        public UpsState Ups => _core.Ups;
         public IReadOnlyList<CommandWarning> Warnings => _core.State().Warnings;
         public string DataFolder => _core.DataFolder;
         public string ScriptsFolder => _core.ScriptsFolder;
@@ -124,6 +131,8 @@ namespace PcPowerCtl.Core
 
         public Task<PowerSourceReading> CheckSourceAsync() => _core.DetectAsync();
 
+        public Task<string?> SetUpsCodeAsync(string? code) => Task.FromResult(_core.SetUpsCode(code, Rights));
+
         private void OnSettingsChanged() => SettingsChanged?.Invoke();
 
         private void OnStateChanged() => StateChanged?.Invoke();
@@ -133,7 +142,7 @@ namespace PcPowerCtl.Core
         public void Dispose()
         {
             _core.Settings.Changed -= OnSettingsChanged;
-            _core.Controller.StateChanged -= OnStateChanged;
+            _core.StateChanged -= OnStateChanged;
             _core.Notification -= OnNotification;
         }
     }
@@ -185,6 +194,7 @@ namespace PcPowerCtl.Core
         public PowerSource? Source { get { lock (_sync) return _state.Source; } }
         public string? SourceProblem { get { lock (_sync) return _state.SourceProblem; } }
         public ApplyStatus Status { get { lock (_sync) return _state.Status; } }
+        public UpsState Ups { get { lock (_sync) return _state.Ups; } }
         public IReadOnlyList<CommandWarning> Warnings { get { lock (_sync) return _state.Warnings; } }
         public string DataFolder { get { lock (_sync) return _state.DataFolder; } }
         public string ScriptsFolder { get { lock (_sync) return _state.ScriptsFolder; } }
@@ -361,6 +371,15 @@ namespace PcPowerCtl.Core
             return reply?.Source is { } source
                 ? new PowerSourceReading(source, reply.SourceProblem)
                 : new PowerSourceReading(Source ?? PowerSource.Ac, reply?.Error ?? NotRunning);
+        }
+
+        public async Task<string?> SetUpsCodeAsync(string? code)
+        {
+            ServiceClient? client;
+            lock (_sync) client = _connected ? _client : null;
+            ServiceMessage? reply = client == null ? null : await client.RequestAsync(
+                new ServiceRequest { Type = ServiceRequest.SetUpsCodeType, UpsCode = code }, RequestTimeout).ConfigureAwait(false);
+            return reply == null ? NotRunning : reply.Error;
         }
 
         public void Dispose()

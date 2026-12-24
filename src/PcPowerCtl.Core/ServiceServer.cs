@@ -238,6 +238,9 @@ namespace PcPowerCtl.Core
                     };
                 }
 
+                case ServiceRequest.SetUpsCodeType:
+                    return new ServiceMessage { Error = _core.SetUpsCode(request.UpsCode, connection.Rights) };
+
                 default:
                     return new ServiceMessage { Error = $"Unknown request '{request.Type}'." };
             }

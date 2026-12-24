@@ -7,7 +7,7 @@ between power profiles. A profile is a name, a colour and an ordered list of **u
 command lines**, each run as the signed-in user or, if ticked *Admin*, as SYSTEM; the app
 never calls vendor tooling (AMD, Intel, NVIDIA, Lenovo, ASUS)
 itself, it only runs those commands. Profiles can be linked to the power source (AC adapter,
-USB-C, battery) and are switched to automatically, with a notification, when it changes.
+USB-C, battery, a UPS that lost the grid) and are switched to automatically, with a notification, when it changes.
 *Admin* commands run as SYSTEM, never with the user's own administrator token: unelevated code
 can change what that token reads (HKCU, the user's Documents and PowerShell modules).
 
@@ -52,8 +52,8 @@ dotnet build src/PcPowerCtl.sln -c Release -p:PcPowerCtlStrictBuild=true   # war
 it elevated (runas); it has no tray and exits when closed.
 `PcPowerCtl.exe --profile-set <name>` asks the service over its pipe (`ProfileCommandChannel`)
 and exits with the outcome once the commands have run (4: no service answered).
-`--profile-set-for <ac|usbc|battery>` does the same for the profile linked to that source
-(`ApplyBySource`; 2: none linked, or USB-C without a detection command); neither changes a link.
+`--profile-set-for <ac|usbc|battery|ups>` does the same for the profile linked to that source
+(`ApplyBySource`; 2: none linked, USB-C without a detection command, or UPS with none chosen); neither changes a link.
 `PcPowerCtl.Service.exe --console [--data-dir d] [--client-rights use|edit|admin]` runs the
 service in the foreground as the current user (development, UI tests); without `--console` it
 only runs under the Service Control Manager. `--smoke --data-dir <dir>` on either executable is
@@ -79,7 +79,7 @@ design, so from an elevated shell it always targets the installed service.
   `PCPOWERCTL_INSTANCE=<name>` (`AppInstance`) gives both their own data folder
   (`%LOCALAPPDATA%\PcPowerCtl-<name>`), mutexes, show signal, service pipe and Run value;
   `PCPOWERCTL_SIMULATOR=<power.json>` (`Simulator`) replaces the real power line with a file
-  (`{"Online": true}`) whose changes arrive as power status changes, and turns notifications into
+  (`{"Online": true, "UpsGrid": true}`; `SimulatedUps` replaces the UPS listener) whose changes arrive as power status changes, and turns notifications into
   log lines (`Notification: title | text`, in the service's log). Profile commands still run for
   real, as the test's user: the tests seed ones that append to a file (`AppUnderTest.Record`).
   The console mode never covers `SessionCommandRunner` (tokens need SYSTEM): RELEASE.md's
@@ -146,6 +146,18 @@ Projects: `PcPowerCtl.Core` (all logic, no UI) → `PcPowerCtl.Service` (the ser
   optional user detection command decides AC vs USB-C (Windows has no generic API for that:
   `IOCTL_BATTERY_QUERY_INFORMATION`/`BatteryChargingSource` is unsupported on the machines tried).
   A failing or unrecognized command counts as AC with a visible reason.
+- **UPS** (`UpsListener`, an `IUpsWatcher`; `UpsSharing.cs`): a read-only listener on
+  [UPS Tools](https://github.com/dkozlov-ua/ups-tools)' network sharing, whose protocol is defined
+  there (`src/UpsTools.Core/Sharing`) and ported here; `UpsSharingTests` pin the port to bytes made by
+  UPS Tools. It hears the multicast announcements (UDP 47870), asks the device *holding* the UPS
+  chosen in settings (`UpsKey`) for each reading over TCP, and **never announces itself**, which
+  would make it a candidate for connecting to the UPS. `PowerSourceReader` turns AC into `Ups` while
+  `IsGridLost`; on battery and USB-C the UPS is never looked at. When readings stop, the last known
+  state holds (a deliberate choice: no switching back mid-outage); with none yet, AC. It runs as
+  SYSTEM on network input, so nothing of a datagram is parsed before it proves to be from a device
+  with the code. The sharing code is a secret (`UpsCodeStore`: `ups-code.dat`, DPAPI for the
+  service's account): not in settings.json, which every user can read, never sent to a client,
+  never logged. No code: no socket. The setup adds the firewall rule.
 - **Runners**: `SessionCommandRunner` (the installed service) runs `cmd.exe /d /s /c "<command>"`
   with `CreateProcessAsUser`: an unelevated step as the console user (`WTSQueryUserToken`), in
   their session on `winsta0\default`; an elevated step as SYSTEM (a primary copy of the service's
@@ -160,7 +172,7 @@ Projects: `PcPowerCtl.Core` (all logic, no UI) → `PcPowerCtl.Service` (the ser
   power events and sign-ins (the startup profile applies at sign-in at the console, or at start
   if someone is signed in). The process holds `Global\PcPowerCtl-Service` for the setup to wait on.
 - **Pipe** (`ServiceProtocol`): JSON lines; requests with ids (Hello, Subscribe, Apply,
-  ApplyByName, ApplyBySource, Detect, Update), replies in any order, pushed State/Notification after Subscribe.
+  ApplyByName, ApplyBySource, Detect, Update, SetUpsCode), replies in any order, pushed State/Notification after Subscribe.
   The server's pipe ACL lets Authenticated Users read/write but only itself create instances, and
   it creates with FirstPipeInstance whenever none of its own is open (no squatting).
 - **App** (`App.xaml.cs`) composes `RemotePowerService` (an `IPowerService` over the pipe that

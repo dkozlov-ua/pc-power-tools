@@ -43,6 +43,9 @@ namespace PcPowerCtl.Tests
                 s.Profiles[0].Steps.Add(new CommandStep { Command = "\"C:\\Tools\\llt.exe\" quiet", TimeoutSeconds = 15 });
                 s.SourceDetectionCommand = "powershell -File detect.ps1";
                 s.UsbCProfileId = s.Profiles[2].Id;
+                s.UpsProfileId = s.Profiles[0].Id;
+                s.UpsKey = "bluetti-ble/00:11:22:33:44:55";
+                s.UpsTitle = "Desk UPS";
             }));
             Assert.Equal(1, changed);
 
@@ -52,6 +55,8 @@ namespace PcPowerCtl.Tests
             Assert.Equal(15, reread.Current.Profiles[0].Steps.Single().TimeoutSeconds);
             Assert.Equal("powershell -File detect.ps1", reread.Current.SourceDetectionCommand);
             Assert.Equal(reread.Current.Profiles[2].Id, reread.Current.UsbCProfileId);
+            Assert.Equal((reread.Current.Profiles[0].Id, "bluetti-ble/00:11:22:33:44:55", "Desk UPS"),
+                (reread.Current.UpsProfileId, reread.Current.UpsKey, reread.Current.UpsTitle));
         }
 
         [Fact]

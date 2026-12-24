@@ -155,11 +155,12 @@ namespace PcPowerCtl.Tests
             {
                 AppSettings current = Settings.Current;
                 return (current.SourceDetectionCommand, current.SourceDetectionElevated);
-            });
+            }, () => Ups.IsGridLost);
             Hub.Shown += Notifier.Notify;
             Controller = new PowerController(Settings, Reader, Runner, Hub, TimeSpan.FromMilliseconds(50));
             Core = new ServiceCore(Settings, Controller, Hub, elevated => Contexts?.Invoke(elevated),
-                Path.Combine(_data.Root), Path.Combine(_data.Root, "scripts"));
+                Path.Combine(_data.Root), Path.Combine(_data.Root, "scripts"), Ups);
+            Ups.GridChanged += Controller.PowerStatusChanged;
             Service = new LocalPowerService(Core, rights);
         }
 
@@ -167,6 +168,7 @@ namespace PcPowerCtl.Tests
         public SettingsStore Settings { get; }
         public FakeRunner Runner { get; } = new();
         public FakePowerLine Line { get; } = new();
+        public FakeUps Ups { get; } = new();
         public FakeNotifier Notifier { get; } = new();
         public NotificationHub Hub { get; } = new();
         public PowerSourceReader Reader { get; }

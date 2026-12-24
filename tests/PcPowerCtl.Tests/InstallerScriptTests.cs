@@ -33,6 +33,15 @@ namespace PcPowerCtl.Tests
         }
 
         [Fact]
+        public void OpensOnlyTheListenersPortForOnlyTheServiceFromOnlyTheLocalNetwork()
+        {
+            Assert.Contains($"UpsPort = '{MulticastUpsDiscovery.Port}';", Script);
+            Assert.Contains("dir=in action=allow protocol=UDP localport=' + UpsPort + ' remoteip=localsubnet'", Script);
+            Assert.Contains(@"' program=""' + ExpandConstant('{app}\') + ServiceExe + '""'", Script);
+            Assert.Contains("    RemoveFirewallRule;\n  end;", Script.ReplaceLineEndings("\n")); // the uninstall takes it away
+        }
+
+        [Fact]
         public void RelaunchesTheWindowAsTheUserNotElevated()
         {
             foreach (string line in Script.Split('\n'))

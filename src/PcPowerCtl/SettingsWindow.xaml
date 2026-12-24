@@ -110,6 +110,42 @@
                         <TextBlock Text="{Binding SourceProblem}" Style="{StaticResource Caution}" Margin="0,4,0,0"
                                    Visibility="{Binding HasSourceProblem, Converter={StaticResource BoolToVisibility}}"
                                    AutomationProperties.AutomationId="SourceProblem" />
+
+                        <!-- The UPS the AC adapter is plugged into -->
+                        <StackPanel DataContext="{Binding Ups}" Margin="0,14,0,0">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock Text="UPS the AC adapter is plugged into" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                <ToggleButton x:Name="UpsInfo" Style="{StaticResource InfoToggle}"
+                                              AutomationProperties.Name="About the UPS" AutomationProperties.AutomationId="UpsInfo" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Detail}" Margin="0,0,0,8"
+                                       Visibility="{Binding IsChecked, ElementName=UpsInfo, Converter={StaticResource BoolToVisibility}}"
+                                       Text="Optional, with UPS Tools. While the PC is on the AC adapter and this UPS has lost the grid, the source is UPS; once the grid is back, it is the AC adapter again. On battery or USB-C the UPS is ignored. Turn on network sharing in UPS Tools (Configuration), then copy its sharing code here. The UPS is only read, never controlled."
+                                       AutomationProperties.AutomationId="UpsHelp" />
+                            <ComboBox ItemsSource="{Binding Choices}" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                      SelectedValue="{Binding SelectedKey}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanChoose}"
+                                      AutomationProperties.Name="UPS" AutomationProperties.AutomationId="UpsChoice" />
+                            <TextBlock Text="{Binding Status}" Style="{StaticResource Detail}" Margin="0,4,0,0"
+                                       Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}"
+                                       AutomationProperties.AutomationId="UpsStatus" />
+                            <TextBlock Text="{Binding Problem}" Style="{StaticResource Caution}" Margin="0,4,0,0"
+                                       Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisibility}}"
+                                       AutomationProperties.AutomationId="UpsProblem" />
+                            <TextBlock Text="{Binding CodeLabel}" Style="{StaticResource Caption}" Margin="0,8,0,4" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Forget" Command="{Binding ForgetCodeCommand}" Margin="6,0,0,0"
+                                        ToolTip="Delete the saved sharing code and stop listening" AutomationProperties.AutomationId="ForgetUpsCode"
+                                        Visibility="{Binding HasCode, Converter={StaticResource BoolToVisibility}}" />
+                                <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveCodeCommand}" Margin="6,0,0,0"
+                                        ToolTip="Save the sharing code, encrypted, and look for UPSes" AutomationProperties.AutomationId="SaveUpsCode" />
+                                <TextBox Style="{StaticResource CommandBox}" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" MaxLength="40"
+                                         IsReadOnly="{Binding CanEdit, Converter={StaticResource Not}}"
+                                         AutomationProperties.Name="UPS Tools sharing code" AutomationProperties.AutomationId="UpsCode" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding CodeProblem}" Style="{StaticResource Caution}" Margin="0,4,0,0"
+                                       Visibility="{Binding HasCodeProblem, Converter={StaticResource BoolToVisibility}}"
+                                       AutomationProperties.AutomationId="UpsCodeProblem" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

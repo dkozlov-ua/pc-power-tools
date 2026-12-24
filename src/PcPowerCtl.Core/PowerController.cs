@@ -60,6 +60,9 @@ namespace PcPowerCtl.Core
     /// plugged in beside a USB-C monitor, say) changes nothing Windows reports, so no status
     /// change comes. While on line power with a detection command, the source is therefore also
     /// looked at again every <see cref="DefaultRecheckInterval"/>, and a change is acted on the same way.
+    ///
+    /// A UPS losing the grid or getting it back is a status change too (<see cref="PowerStatusChanged"/>):
+    /// on the AC adapter it changes the source, on any other it changes nothing.
     /// </summary>
     public sealed class PowerController : IDisposable
     {
@@ -130,7 +133,7 @@ namespace PcPowerCtl.Core
             if (id != null) await ApplyAsync(id, ApplyReason.Startup).ConfigureAwait(false);
         }
 
-        /// <summary>Windows reported a power status change (or a wake): look again once it settles.</summary>
+        /// <summary>Windows reported a power status change (or a wake), or the UPS lost the grid or got it back: look again once it settles.</summary>
         public void PowerStatusChanged() => _settleTimer.Change(_settleDelay, Timeout.InfiniteTimeSpan);
 
         private async void OnSettled()
@@ -167,7 +170,7 @@ namespace PcPowerCtl.Core
             {
                 // On battery Windows reports the next plug-in itself; without a detection command
                 // line power is always AC. Only a charger swap on line power goes unreported.
-                if (Source is PowerSource.Ac or PowerSource.UsbC && _settings.Current.CanDetectUsbC)
+                if (Source is not (null or PowerSource.Battery) && _settings.Current.CanDetectUsbC)
                     await CheckSourceAsync().ConfigureAwait(false);
             }
             catch (Exception ex)

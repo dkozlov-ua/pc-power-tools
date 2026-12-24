@@ -20,12 +20,13 @@ Building needs the .NET SDK and Inno Setup 6 (`winget install JRSoftware.InnoSet
   GitHub's SHA-256 of the asset matches the setup it built.
 - **`installer\PcPowerCtl.iss`** installs for the whole machine, with an administrator prompt,
   into `C:\Program Files\PcPowerCtl`, registers and starts the `PcPowerCtl` service
-  (`PcPowerCtl.Service.exe`, LocalSystem, automatic start, restarted if it fails), and adds a
+  (`PcPowerCtl.Service.exe`, LocalSystem, automatic start, restarted if it fails), adds a
+  firewall rule for it (inbound UDP 47870 from the local network: UPS Tools' announcements), and adds a
   *PC Power Ctl* Start menu shortcut and an entry in Settings > Apps > Installed apps. Before it
   replaces files it waits for the tray and the administrator window to exit (on their
   single-instance mutexes; run by hand, it asks you to exit them) and stops the service, waiting
   until its process is gone (on the mutex that process holds). Uninstalling also stops and
-  removes the service, and removes the Start with Windows registration when it points into the
+  removes the service and its firewall rule, and removes the Start with Windows registration when it points into the
   installation. Its header has the details.
 - **Check for updates** in the window's footer reads the repository's latest release. It
   offers the release when the `vX.Y.Z` tag is newer than the running version and the release
@@ -87,6 +88,10 @@ how commands are run, their environment or timeouts): users' scripts depend on i
 - [ ] **A run on a real laptop**, when the release changes the power-source logic: unplug and
       plug the charger (and a USB-C one, with a detection command) and check the notification
       and the switch.
+- [ ] **A real UPS**, when the release changes the UPS listener: with UPS Tools running on this PC
+      and the UPS chosen, the settings show it on the grid; pull the UPS's plug and check the switch
+      to the UPS's profile and back. Also with the UPS connected to UPS Tools on another device,
+      which takes the firewall rule.
 - [ ] **The installed service**, when the release changes it or how commands run (the UI tests
       run the service in console mode, as the test's user, so they never cover the session
       runner): install the setup, then check that an unelevated command and an *Admin* command

@@ -36,6 +36,9 @@ namespace PcPowerCtl.Tests
                     s.ActiveProfileId = "perf";
                     s.SourceDetectionCommand = "powershell -NoProfile -File C:\\Tools\\charger.ps1";
                     s.UsbCProfileId = "bal";
+                    s.UpsKey = "ups/1";
+                    s.UpsTitle = "Desk UPS";
+                    s.UpsProfileId = "silent";
                     s.Profiles[1].Steps[1] = new CommandStep { Command = "ryzenadj --stapm-limit=25000", RunElevated = true };
                     s.Scripts.Add(new StoredScript { Name = "silent.ps1", Content = "powercfg /setactive SCHEME_MAX\n" });
                 });
@@ -51,6 +54,7 @@ namespace PcPowerCtl.Tests
                     app.InitializeComponent();
                 }
 
+                rig.Ups.Set(grid: false);
                 var window = new MainWindow(vm) { Left = -20000, Top = -20000 };
                 window.Show();
                 var settings = new SettingsWindow(vm) { Left = -20000, Top = -20000 };
@@ -61,7 +65,7 @@ namespace PcPowerCtl.Tests
                     AssertHas(window, "Profile_Silent", "Profile_Performance", "Profile_Balanced", "Reapply", "PowerSource", "Status",
                         "StartWithWindows", "Update", "OpenDataFolder", "OpenSettings", "Exit", "Version");
                     AssertHas(settings,
-                        "Link_Ac", "Link_UsbC", "Link_Battery", "NotifyOnSourceChange", "DetectionCommand", "Detect", "DetectionElevated",
+                        "Link_Ac", "Link_UsbC", "Link_Battery", "Link_Ups", "UpsChoice", "UpsCode", "SaveUpsCode", "UpsInfo", "NotifyOnSourceChange", "DetectionCommand", "Detect", "DetectionElevated",
                         "DetectionInfo", "NewProfile", "EditedProfile", "ProfileName", "ProfileColor", "Swatch_#22C55E", "CommandsInfo",
                         "StepCommand_1", "StepTimeout_1", "StepUp_1", "StepDown_1", "StepRemove_1", "StepCommand_3",
                         "StepElevated_1", "StepElevated_2", "AddStep", "ApplyProfile", "DeleteProfile",

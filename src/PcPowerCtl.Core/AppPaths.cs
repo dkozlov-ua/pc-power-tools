@@ -34,6 +34,9 @@ namespace PcPowerCtl.Core
 
         public static string SettingsFile => Path.Combine(DataDir, "settings.json");
 
+        /// <summary>UPS Tools' sharing code, encrypted (<see cref="UpsCodeStore"/>).</summary>
+        public static string UpsCodeFile => Path.Combine(DataDir, "ups-code.dat");
+
         /// <summary>The window's log.</summary>
         public static string LogFile => Path.Combine(DataDir, "app.log");
 

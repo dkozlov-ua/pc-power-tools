@@ -87,6 +87,10 @@ internal sealed class AppUnderTest : IDisposable
     /// <summary>Plugs the simulated charger in or out.</summary>
     public void SetOnline(bool online) => File.WriteAllText(PowerFile, $"{{\"Online\": {(online ? "true" : "false")}}}");
 
+    /// <summary>The simulated charger, and the simulated UPS: on the grid, off it, or (null) not answering.</summary>
+    public void SetPower(bool online, bool? upsGrid) => File.WriteAllText(PowerFile,
+        new JsonObject { ["Online"] = online, ["UpsGrid"] = upsGrid }.ToJsonString());
+
     public ProcessStartInfo StartInfo(params string[] args) => StartInfoFor(Exe, args);
 
     private ProcessStartInfo StartInfoFor(string exe, params string[] args)

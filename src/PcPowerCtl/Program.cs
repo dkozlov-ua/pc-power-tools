@@ -24,7 +24,7 @@ namespace PcPowerCtl
     ///   --profile-set &lt;name&gt;     ask the service to switch to a profile and wait for its commands;
     ///                             exit code 0 applied, 1 bad arguments, 2 no such profile, 3 a command
     ///                             failed, 4 the service did not answer, 5 another profile was chosen meanwhile
-    ///   --profile-set-for &lt;source&gt; the same for the profile linked to ac, usbc or battery (2: none is),
+    ///   --profile-set-for &lt;source&gt; the same for the profile linked to ac, usbc, battery or ups (2: none is),
     ///                             without changing which profile is linked
     ///   --smoke --data-dir &lt;dir&gt;  the packaging check: compose the window's services against a throwaway folder
     /// </summary>
@@ -85,7 +85,7 @@ namespace PcPowerCtl
             {
                 if (at + 1 >= args.Length || !PowerSourceText.TryParse(args[at + 1], out PowerSource source))
                 {
-                    const string usage = "--profile-set-for needs a power source: ac, usbc or battery.";
+                    const string usage = "--profile-set-for needs a power source: ac, usbc, battery or ups.";
                     try { Log.Error("Command line: " + usage); } catch { }
                     Console.Error.WriteLine(usage);
                     return ProfileCommandChannel.ExitInvalidArguments;

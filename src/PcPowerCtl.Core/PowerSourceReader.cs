@@ -42,8 +42,13 @@ namespace PcPowerCtl.Core
     /// which charger: without a detection command it is the AC adapter; with one, the command
     /// says, by printing <c>ac</c> or <c>usbc</c> (or <c>battery</c>). A command that fails or
     /// prints something else counts as AC, with the reason in <see cref="PowerSourceReading.Problem"/>.
+    ///
+    /// The AC adapter is the UPS source while the chosen UPS has lost the grid. Only then: on
+    /// battery or a USB-C charger the PC is not running off that UPS, whatever its state.
     /// </summary>
-    public sealed class PowerSourceReader(IPowerLine line, ICommandRunner runner, Func<(string Command, bool Elevated)> detection)
+    /// <param name="upsGridLost">Whether the chosen UPS runs on its battery (<see cref="IUpsWatcher.IsGridLost"/>).</param>
+    public sealed class PowerSourceReader(IPowerLine line, ICommandRunner runner, Func<(string Command, bool Elevated)> detection,
+        Func<bool>? upsGridLost = null)
     {
         /// <summary>A reader whose detection command never runs elevated.</summary>
         public PowerSourceReader(IPowerLine line, ICommandRunner runner, Func<string> detectionCommand)
@@ -58,6 +63,15 @@ namespace PcPowerCtl.Core
         private string? _loggedProblem;
 
         public async Task<PowerSourceReading> ReadAsync()
+        {
+            PowerSourceReading charger = await ReadChargerAsync().ConfigureAwait(false);
+            // Asked after the detection command, which may take a while: the UPS's latest state counts.
+            return charger.Source == PowerSource.Ac && upsGridLost?.Invoke() == true
+                ? charger with { Source = PowerSource.Ups }
+                : charger;
+        }
+
+        private async Task<PowerSourceReading> ReadChargerAsync()
         {
             if (!line.IsOnline) return new PowerSourceReading(PowerSource.Battery, null);
 

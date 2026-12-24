@@ -7,13 +7,16 @@ namespace PcPowerCtl.Core
     /// <summary>
     /// Where the PC gets its power. Windows itself only tells line power from battery; telling a
     /// USB-C charger from the AC adapter takes the user's detection command
-    /// (<see cref="PowerSourceReader"/>), since only the manufacturer's firmware knows.
+    /// (<see cref="PowerSourceReader"/>), since only the manufacturer's firmware knows. And only the
+    /// UPS that the AC adapter is plugged into knows that the grid is gone (<see cref="IUpsWatcher"/>).
     /// </summary>
     public enum PowerSource
     {
         Ac,
         UsbC,
         Battery,
+        /// <summary>The AC adapter, fed by a UPS that has lost the grid and runs on its battery.</summary>
+        Ups,
     }
 
     public static class PowerSourceText
@@ -23,6 +26,7 @@ namespace PcPowerCtl.Core
         {
             PowerSource.UsbC => "USB-C",
             PowerSource.Battery => "Battery",
+            PowerSource.Ups => "UPS",
             _ => "AC adapter",
         };
 
@@ -31,6 +35,7 @@ namespace PcPowerCtl.Core
         {
             PowerSource.UsbC => "USB-C",
             PowerSource.Battery => "Battery",
+            PowerSource.Ups => "UPS",
             _ => "AC",
         };
 
@@ -39,6 +44,7 @@ namespace PcPowerCtl.Core
         {
             PowerSource.UsbC => "usbc",
             PowerSource.Battery => "battery",
+            PowerSource.Ups => "ups",
             _ => "ac",
         };
 
@@ -53,6 +59,7 @@ namespace PcPowerCtl.Core
                 case "ac": source = PowerSource.Ac; return true;
                 case "usbc" or "usb-c" or "typec" or "type-c": source = PowerSource.UsbC; return true;
                 case "battery": source = PowerSource.Battery; return true;
+                case "ups": source = PowerSource.Ups; return true;
                 default: source = PowerSource.Ac; return false;
             }
         }
@@ -135,6 +142,17 @@ namespace PcPowerCtl.Core
 
         public string? BatteryProfileId { get; set; }
 
+        public string? UpsProfileId { get; set; }
+
+        /// <summary>
+        /// The UPS the AC adapter is plugged into, as UPS Tools names it on the network
+        /// (<see cref="UpsListener"/>); null: none is followed, and the UPS source never comes up.
+        /// </summary>
+        public string? UpsKey { get; set; }
+
+        /// <summary>What to call that UPS while it is not heard.</summary>
+        public string? UpsTitle { get; set; }
+
         /// <summary>
         /// Optional. Run when Windows reports line power; prints <c>ac</c> or <c>usbc</c>. Without
         /// it, line power is always the AC adapter and USB-C cannot be linked.
@@ -165,6 +183,7 @@ namespace PcPowerCtl.Core
         {
             PowerSource.UsbC => UsbCProfileId,
             PowerSource.Battery => BatteryProfileId,
+            PowerSource.Ups => UpsProfileId,
             _ => AcProfileId,
         };
 
@@ -174,6 +193,7 @@ namespace PcPowerCtl.Core
             {
                 case PowerSource.UsbC: UsbCProfileId = id; break;
                 case PowerSource.Battery: BatteryProfileId = id; break;
+                case PowerSource.Ups: UpsProfileId = id; break;
                 default: AcProfileId = id; break;
             }
         }
@@ -181,5 +201,13 @@ namespace PcPowerCtl.Core
         /// <summary>True when line power can be told apart into AC and USB-C.</summary>
         [JsonIgnore]
         public bool CanDetectUsbC => !string.IsNullOrWhiteSpace(SourceDetectionCommand);
+
+        /// <summary>True when the PC can be on this source at all: USB-C takes a detection command, the UPS one that is chosen.</summary>
+        public bool CanBeOn(PowerSource source) => source switch
+        {
+            PowerSource.UsbC => CanDetectUsbC,
+            PowerSource.Ups => UpsKey != null,
+            _ => true,
+        };
     }
 }

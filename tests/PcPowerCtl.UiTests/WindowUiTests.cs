@@ -219,6 +219,66 @@ public sealed class WindowUiTests : IDisposable
     }
 
     [Fact]
+    public void A_ups_is_set_up_in_the_window_and_switches_only_on_the_ac_adapter()
+    {
+        _app.SetPower(online: true, upsGrid: true);
+        _app.SeedProfiles(s =>
+        {
+            s["Profiles"]!.AsArray().Add(AppUnderTest.Profile("ups", "Outage", "#F59E0B", _app.Record("ups")));
+            s["ActiveProfileId"] = "perf";
+        });
+        _app.StartService("edit"); // the tray's own rights are enough
+        var window = _app.Start()!;
+        var settings = AppUnderTest.OpenSettings(window);
+        var expected = new List<string> { "perf startup ac", "perf-2 startup ac" };
+        void Then(params string[] lines)
+        {
+            expected.AddRange(lines);
+            _app.RanExactly([.. expected]);
+        }
+        Then();
+        Assert.False(settings.ById("Link_Ups").Current.IsEnabled);
+        Assert.False(settings.ById("UpsChoice").Current.IsEnabled);
+
+        settings.ById("UpsCode").SetText("nonsense");
+        settings.ById("SaveUpsCode").Invoke();
+        Assert.StartsWith("That is not a sharing code.", settings.ById("UpsCodeProblem").Text(), StringComparison.Ordinal);
+        settings.ById("UpsCode").SetText("7KQ2-M9XD-4FTB-R1WE");
+        settings.ById("SaveUpsCode").Invoke();
+        Ui.Until(() => settings.ById("UpsChoice").Current.IsEnabled, "the UPS list to open up");
+        Assert.Equal("", settings.ById("UpsCode").Value());
+        settings.ById("UpsChoice").Choose("Test UPS");
+        settings.HasText("UpsStatus", "On the grid. Read through the simulator.");
+        Ui.Until(() => settings.ById("Link_Ups").Current.IsEnabled, "the UPS link to open up");
+        settings.ById("Link_Ups").Choose("Outage");
+        Ui.Until(() => _app.Settings()["UpsProfileId"]?.GetValue<string>() == "ups", "the UPS link to be saved");
+
+        _app.SetPower(online: true, upsGrid: false);
+        Then("ups power-source ups");
+        window.HasText("PowerSource", "UPS");
+        Assert.Contains("Notification: Power source: UPS | Switching to Outage.", _app.Log(), StringComparison.Ordinal);
+
+        _app.SetPower(online: true, upsGrid: null); // stops answering: nothing changes
+        Ui.Until(() => settings.ById("UpsStatus").Text().StartsWith("Not answering.", StringComparison.Ordinal), "the silence to show");
+        window.HasText("PowerSource", "UPS");
+
+        _app.SetPower(online: true, upsGrid: true);
+        Then("perf power-source ac", "perf-2 power-source ac");
+
+        _app.SetPower(online: false, upsGrid: true);
+        Then("silent power-source battery");
+        _app.SetPower(online: false, upsGrid: false); // unplugged: the UPS does not matter
+        settings.HasText("UpsStatus", "The grid is lost: running on its battery. Read through the simulator.");
+        Thread.Sleep(1000);
+        Then();
+        window.HasText("PowerSource", "Battery");
+
+        // The code is nowhere in the clear.
+        Assert.DoesNotContain("7KQ2", _app.Log() + _app.Settings() + File.ReadAllText(Path.Combine(_app.DataFolder, "ups-code.dat")),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Start_with_windows_writes_the_run_value()
     {
         _app.SeedProfiles();

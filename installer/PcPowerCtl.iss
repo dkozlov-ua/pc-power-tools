@@ -23,7 +23,11 @@
 ; run (UpdateService.IsInstallation): only an installation updates itself or takes over the Start
 ; with Windows registration.
 ;
-; Uninstalling stops and removes the service, and deletes the installed files, the shortcut, and the
+; The service hears UPS Tools' announcements (UpsListener) on UDP port 47870 once a sharing code is
+; entered. The setup adds an inbound Windows Firewall rule for that: that program and port only, and
+; only from the local network.
+;
+; Uninstalling stops and removes the service and its firewall rule, and deletes the installed files, the shortcut, and the
 ; Start with Windows registration when it points into the installation. %ProgramData%\PcPowerCtl
 ; (settings, scripts, the service's log) and %LOCALAPPDATA%\PcPowerCtl (the window's log) stay.
 ;
@@ -95,6 +99,9 @@ const
   ServiceName = 'PcPowerCtl';
   ServiceMutex = 'Global\PcPowerCtl-Service';
   ServiceExe = 'PcPowerCtl.Service.exe';
+  { MulticastUpsDiscovery.Port: where UPS Tools announces itself. }
+  UpsPort = '47870';
+  FirewallRule = 'PC Power Ctl (UPS Tools announcements)';
   { StartupManager: the Start with Windows registration. }
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   RunValue = 'PcPowerCtl';
@@ -175,6 +182,27 @@ begin
     Log('The PcPowerCtl service did not start; see %ProgramData%\PcPowerCtl\service.log.');
 end;
 
+procedure RemoveFirewallRule;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="' + FirewallRule + '"',
+       '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ Replaced rather than added to: an update must not leave two. }
+procedure InstallFirewallRule;
+var
+  Code: Integer;
+begin
+  RemoveFirewallRule;
+  if not Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall add rule name="' + FirewallRule + '"' +
+              ' dir=in action=allow protocol=UDP localport=' + UpsPort + ' remoteip=localsubnet' +
+              ' program="' + ExpandConstant('{app}\') + ServiceExe + '"',
+              '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Log('The firewall rule was not added; UPS Tools on other devices will not be heard.');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
@@ -191,7 +219,10 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
+    InstallFirewallRule;
     InstallService;
+  end;
 end;
 
 function InitializeUninstall: Boolean;
@@ -209,6 +240,7 @@ begin
   begin
     StopService;
     Sc('delete ' + ServiceName);
+    RemoveFirewallRule;
   end;
   if CurUninstallStep <> usPostUninstall then
     Exit;
