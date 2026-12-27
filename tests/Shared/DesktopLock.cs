@@ -1,10 +1,10 @@
 using System;
 using System.Threading;
 
-namespace PcPowerCtl.TestSupport
+namespace PcPowerTools.TestSupport
 {
     /// <summary>
-    /// One test at a time on the desktop, across test processes. <c>dotnet test src/PcPowerCtl.sln</c>
+    /// One test at a time on the desktop, across test processes. <c>dotnet test src/PcPowerTools.sln</c>
     /// runs the unit and the UI test assemblies at the same time; a WPF window a unit test shows
     /// takes the foreground, and the app's flyout, which hides when it loses activation, vanished
     /// under a UI test that was waiting for it ("Timed out waiting for the window").
@@ -13,7 +13,7 @@ namespace PcPowerCtl.TestSupport
     /// </summary>
     internal sealed class DesktopLock : IDisposable
     {
-        private const string Name = @"Local\PcPowerCtl.Tests.Desktop";
+        private const string Name = @"Local\PcPowerTools.Tests.Desktop";
         private readonly Semaphore _semaphore;
         private int _released;
 

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    PcPowerTools.Service.exe: the Windows service (LocalSystem) that holds the settings, follows the
+    power source and runs every profile's commands: as the signed-in user, in their session, or,
+    for a command that runs as administrator, as SYSTEM. The window (PcPowerTools.exe) runs as the user and talks to it over a named pipe.
+    PcPowerTools.Service.exe with the console switch runs it in the foreground as the current user, for
+    development and the UI tests.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>PcPowerTools.Service</AssemblyName>
+    <RootNamespace>PcPowerTools.Service</RootNamespace>
+    <Product>PC power tools</Product>
+    <AssemblyTitle>PC power tools service</AssemblyTitle>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RollForward>LatestMajor</RollForward>
+    <ApplicationIcon>..\PcPowerTools\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PublishTrimmed>false</PublishTrimmed>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- package.ps1 passes the one version (PcPowerTools.csproj's) to both executables. -->
+    <Version>1.0.0</Version>
+    <!-- No DOTNET_STARTUP_HOOKS: a variable of the user's must never load code into a process that runs as SYSTEM. -->
+    <StartupHookSupport>false</StartupHookSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PcPowerTools.Core\PcPowerTools.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PcPowerTools.Tests" />
+  </ItemGroup>
+
+</Project>

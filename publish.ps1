@@ -1,18 +1,18 @@
 <#
     publish.ps1 - package this commit and publish it as a GitHub release.
 
-      .\publish.ps1                  the <Version> in src\PcPowerCtl\PcPowerCtl.csproj
+      .\publish.ps1                  the <Version> in src\PcPowerTools\PcPowerTools.csproj
       .\publish.ps1 -Version 1.2.0   must still match it
 
     The release is what the tray's "Check for Updates" reads: the repository's
     LATEST release (not a draft, not a prerelease), tagged vX.Y.Z, carrying
-    PcPowerCtl-X.Y.Z-setup.exe. The notes are docs\release-notes\vX.Y.Z.md. See RELEASE.md
-    for the whole runbook.
+    PcPowerTools-X.Y.Z-setup.exe. The notes are docs\release-notes\vX.Y.Z.md. See
+    "Releases" in README.md for the steps.
 
     It refuses - before building anything - unless:
       - the working tree is clean, untracked files included,
       - HEAD is on origin's main (pushed), since the tag is created there,
-      - PcPowerCtl.csproj's <Version> is the version being published,
+      - PcPowerTools.csproj's <Version> is the version being published,
       - the release notes exist,
       - no release or tag of that version exists yet,
       - UpdateService.UpdateRepo is the repository being published to -
@@ -46,13 +46,13 @@ function Invoke-Git() {
 }
 
 # ---- what is being published ------------------------------------------------
-[xml]$projectXml = Get-Content -Raw -LiteralPath (Join-Path $RepoRoot 'src\PcPowerCtl\PcPowerCtl.csproj')
+[xml]$projectXml = Get-Content -Raw -LiteralPath (Join-Path $RepoRoot 'src\PcPowerTools\PcPowerTools.csproj')
 $projectVersion = "$($projectXml.Project.PropertyGroup.Version | Select-Object -First 1)".Trim()
 if (-not $Version) { $Version = $projectVersion }
 $Version = $Version -replace '^v', ''
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "version '$Version' is not X.Y.Z" }
 if ($Version -ne $projectVersion) {
-    throw "PcPowerCtl.csproj says $projectVersion, not $Version - bump <Version>, commit, push, then publish"
+    throw "PcPowerTools.csproj says $projectVersion, not $Version - bump <Version>, commit, push, then publish"
 }
 $tag   = "v$Version"
 $notes = Join-Path $RepoRoot "docs\release-notes\$tag.md"
@@ -63,7 +63,7 @@ $repo = Native { gh repo view --json nameWithOwner -q .nameWithOwner }
 if ($LASTEXITCODE -ne 0 -or -not $repo) { throw 'gh cannot see this repository - gh auth login?' }
 
 # The feed the app reads must be the repository this publishes to.
-$src = [IO.File]::ReadAllText((Join-Path $RepoRoot 'src\PcPowerCtl\Services\UpdateService.cs'))
+$src = [IO.File]::ReadAllText((Join-Path $RepoRoot 'src\PcPowerTools\Services\UpdateService.cs'))
 if ($src -notmatch 'internal const string UpdateRepo = "([^"]+)"') { throw 'UpdateService.cs has no UpdateRepo constant' }
 if ($Matches[1] -ne $repo) {
     throw "UpdateService checks $($Matches[1]) for updates, but this publishes to $repo"
@@ -84,12 +84,12 @@ if ($LASTEXITCODE -eq 0) { throw "release $tag already exists on $repo" }
 
 # ---- build ------------------------------------------------------------------
 & (Join-Path $RepoRoot 'package.ps1') -Version $Version
-$setup = Join-Path $RepoRoot "Releases\PcPowerCtl-$Version-setup.exe"
+$setup = Join-Path $RepoRoot "Releases\PcPowerTools-$Version-setup.exe"
 $sha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
 
 # ---- publish ----------------------------------------------------------------
 Write-Host "--- Publishing $tag to $repo at $($sha.Substring(0, 7)) ---"
-& gh release create $tag $setup --repo $repo --target $sha --title "PC Power Ctl $Version" --notes-file $notes --latest
+& gh release create $tag $setup --repo $repo --target $sha --title "PC power tools $Version" --notes-file $notes --latest
 if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }
 Invoke-Git fetch --quiet origin --tags | Out-Null
 
@@ -98,9 +98,9 @@ Invoke-Git fetch --quiet origin --tags | Out-Null
 # gh's -q: Windows PowerShell 5.1 strips the double quotes inside a jq filter on
 # its way to a native command, and gh then rejects the filter.
 $assets = (& gh release view $tag --repo $repo --json assets | ConvertFrom-Json).assets
-$digest = @($assets | Where-Object { $_.name -eq "PcPowerCtl-$Version-setup.exe" } | ForEach-Object { $_.digest })[0]
+$digest = @($assets | Where-Object { $_.name -eq "PcPowerTools-$Version-setup.exe" } | ForEach-Object { $_.digest })[0]
 if ($digest -ne "sha256:$sha256") {
     Write-Warning "GitHub reports the asset as '$digest', but the setup built here is sha256:$sha256"
     exit 1
 }
-Write-Host "`nPublished PC Power Ctl ${Version}: https://github.com/$repo/releases/tag/$tag"
+Write-Host "`nPublished PC power tools ${Version}: https://github.com/$repo/releases/tag/$tag"

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Everything that is not UI: settings, power sources, running a profile's commands. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>PcPowerTools.Core</AssemblyName>
+    <RootNamespace>PcPowerTools.Core</RootNamespace>
+    <!-- LibraryImport generates unsafe marshalling code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PcPowerTools.Tests" />
+    <InternalsVisibleTo Include="PcPowerTools.Service" />
+  </ItemGroup>
+
+</Project>

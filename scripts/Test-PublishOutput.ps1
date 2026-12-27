@@ -1,6 +1,6 @@
 <#
     Test-PublishOutput.ps1 - check a staged package before package.ps1 compiles the setup:
-    the files that must ship are there, and PcPowerCtl.exe --smoke and PcPowerCtl.Service.exe --smoke
+    the files that must ship are there, and PcPowerTools.exe --smoke and PcPowerTools.Service.exe --smoke
     compose the window and the service against a throwaway data folder (so the user's settings and
     logs are never touched).
 #>
@@ -66,7 +66,7 @@ function Test-LaunchSmoke([string]$exeName, [string]$logName, [string]$marker) {
         return
     }
 
-    $smokeRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("PcPowerCtlLaunchSmoke-" + [Guid]::NewGuid().ToString("N"))
+    $smokeRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("PcPowerToolsLaunchSmoke-" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $smokeRoot -Force | Out-Null
 
     try {
@@ -112,11 +112,11 @@ function Test-LaunchSmoke([string]$exeName, [string]$logName, [string]$marker) {
 }
 
 $requiredFiles = @(
-    "PcPowerCtl.exe",
-    "PcPowerCtl.dll",
-    "PcPowerCtl.Core.dll",
-    "PcPowerCtl.Service.exe",
-    "PcPowerCtl.Service.dll",
+    "PcPowerTools.exe",
+    "PcPowerTools.dll",
+    "PcPowerTools.Core.dll",
+    "PcPowerTools.Service.exe",
+    "PcPowerTools.Service.dll",
     "System.ServiceProcess.ServiceController.dll",
     "README.md",
     "LICENSE.txt",
@@ -129,8 +129,8 @@ foreach ($file in $requiredFiles) {
 
 Test-RequiredText "THIRD_PARTY_NOTICES.txt" "Hardcodet\.NotifyIcon\.Wpf" "tray icon library notice"
 
-Test-LaunchSmoke "PcPowerCtl.exe" "app.log" "Launch smoke: completed\."
-Test-LaunchSmoke "PcPowerCtl.Service.exe" "service.log" "Service smoke: completed\."
+Test-LaunchSmoke "PcPowerTools.exe" "app.log" "Launch smoke: completed\."
+Test-LaunchSmoke "PcPowerTools.Service.exe" "service.log" "Service smoke: completed\."
 
 if ($failures.Count -gt 0) {
     $message = "Publish output validation failed:`n - " + ($failures -join "`n - ")

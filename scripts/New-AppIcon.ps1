@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Draws PC Power Ctl's icon: src\PcPowerCtl\app.ico.
+    Draws PC power tools's icon: src\PcPowerTools\app.ico.
 
 .DESCRIPTION
     The icon is a rounded tile with an electrical plug, the same geometry the tray icon is drawn
-    from at run time (src\PcPowerCtl\Services\TrayIconRenderer.cs, PlugPath), so the two match.
+    from at run time (src\PcPowerTools\Services\TrayIconRenderer.cs, PlugPath), so the two match.
     The tray tile is one flat colour, the active profile's; this one, the app's (window, setup,
     Start menu, Installed apps), runs from blue to violet: no single profile.
 
@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationCore, WindowsBase
 
 $Root = Split-Path -Parent $PSScriptRoot
-$IcoPath = Join-Path $Root 'src\PcPowerCtl\app.ico'
+$IcoPath = Join-Path $Root 'src\PcPowerTools\app.ico'
 $Sizes = 16, 20, 24, 32, 40, 48, 64, 256
 
 # TrayIconRenderer.PlugPath: the plug on a 16-unit square.

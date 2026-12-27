@@ -1,19 +1,19 @@
 <#
-    package.ps1 - build the PC Power Ctl setup.
+    package.ps1 - build the PC power tools setup.
 
-      .\package.ps1                     the <Version> in src\PcPowerCtl\PcPowerCtl.csproj
+      .\package.ps1                     the <Version> in src\PcPowerTools\PcPowerTools.csproj
       .\package.ps1 -Version 1.2.0      another one (publish.ps1 passes it)
       ... -OutDir <dir>                 somewhere other than Releases\ (inside the repo)
 
     Writes, under OutDir (Releases\ by default, gitignored):
 
-      PcPowerCtl-X.Y.Z\              the package, staged: what the setup installs
-      PcPowerCtl-X.Y.Z-setup.exe     the setup - the one asset a GitHub release carries
+      PcPowerTools-X.Y.Z\              the package, staged: what the setup installs
+      PcPowerTools-X.Y.Z-setup.exe     the setup - the one asset a GitHub release carries
 
     WHAT GOES IN is a self-contained, multi-file `dotnet publish` of the window
-    (PcPowerCtl.exe) and of the service (PcPowerCtl.Service.exe) into one folder, README,
+    (PcPowerTools.exe) and of the service (PcPowerTools.Service.exe) into one folder, README,
     LICENSE and THIRD_PARTY_NOTICES, compiled into a setup by Inno Setup 6 from
-    installer\PcPowerCtl.iss.
+    installer\PcPowerTools.iss.
 
     The staged package is checked by scripts\Test-PublishOutput.ps1 (required
     files, then a launch smoke test against an isolated data folder) before the
@@ -28,8 +28,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$projectPath = "src\PcPowerCtl\PcPowerCtl.csproj"
-$serviceProjectPath = "src\PcPowerCtl.Service\PcPowerCtl.Service.csproj"
+$projectPath = "src\PcPowerTools\PcPowerTools.csproj"
+$serviceProjectPath = "src\PcPowerTools.Service\PcPowerTools.Service.csproj"
 
 # --- Helper Functions ---
 
@@ -116,7 +116,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') {
 
 $iscc = Find-Iscc
 $OutDir = Resolve-RepoChildPath $OutDir "Output directory"
-$name = "PcPowerCtl-$Version"
+$name = "PcPowerTools-$Version"
 $stage = Remove-RepoChildDirectoryIfExists (Join-Path $OutDir $name) "Package staging directory"
 $setup = Join-Path $OutDir "$name-setup.exe"
 
@@ -137,7 +137,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot "README.md") -Destination $stage
 Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE.txt") -Destination $stage
 Copy-Item -LiteralPath (Join-Path $repoRoot "THIRD_PARTY_NOTICES.txt") -Destination $stage
 
-# 3. Does it start. The launch smoke runs PcPowerCtl.exe from the staging folder, so the
+# 3. Does it start. The launch smoke runs PcPowerTools.exe from the staging folder, so the
 #    file list is taken before it and must be the same after: anything the smoke
 #    leaves there would otherwise ship.
 $files = Get-PackageFiles $stage
@@ -151,7 +151,7 @@ if ($extra.Count -gt 0) {
 # 4. The setup.
 Write-Host "--- Compiling $name-setup.exe ---"
 if (Test-Path -LiteralPath $setup) { Remove-Item -LiteralPath $setup -Force }
-& $iscc /Q "/DVersion=$Version" "/DSourceDir=$stage" "/O$OutDir" (Join-Path $repoRoot "installer\PcPowerCtl.iss")
+& $iscc /Q "/DVersion=$Version" "/DSourceDir=$stage" "/O$OutDir" (Join-Path $repoRoot "installer\PcPowerTools.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw "ISCC did not write $setup" }
 $sha = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
