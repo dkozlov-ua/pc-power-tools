@@ -1,60 +1,71 @@
-# PC Power Ctl
+# PC power tools
 
-A tray app for Windows that switches your PC between **power profiles**, and switches
-automatically when the power source changes: AC adapter, USB-C charger, battery, or a UPS that
-has lost the grid. It looks and works like [G-Helper](https://github.com/dkozlov-ua/g-helper)'s
-and [Gloam](https://github.com/dkozlov-ua/gloam)'s flyout.
+<img src="src/PcPowerTools/app_icon.png" alt="App icon" height="64">
 
-It works on any PC because it never touches the hardware itself. A profile is a list of
-**commands you write**, run in order when you switch to it: change the
-[FanControl](https://getfancontrol.com) config, set the Lenovo Legion Toolkit or Armoury Crate
-mode, pick a Windows power plan, run a script. Whatever your vendor's tools can do from a
-command line, a profile can do, **with administrator rights where a tool needs them**.
+A small Windows tray app that switches your PC between power profiles, by hand or on its own when the power source
+changes: AC adapter, USB-C charger, battery, or a UPS that has lost the grid.
 
-It comes in two parts: a Windows service (*PC Power Ctl*, running as SYSTEM) that keeps the
-profiles, follows the power source and runs the commands in your session, and the tray app,
-which runs as you and shows and changes what the service does.
+It works on any PC because it never touches the hardware itself. A profile is a list of commands you write, e.g. change
+the [FanControl](https://getfancontrol.com) config, set the Lenovo Legion Toolkit or Armoury Crate mode, pick a Windows
+power plan, or run a script. Whatever your vendor's tools can do from a command line, a profile can do.
 
-## What it does
+- **Profiles**: as many as you like, each with a name, a colour and its commands. Click one to switch to it: its
+  commands run in order, and the first that fails or runs past its timeout stops the rest, with a notification saying
+  which one and why.
+- **Power source**: pick the profile for *On AC adapter*, *On USB-C*, *On battery* and *On UPS*. When the PC switches
+  source, a notification says so and the linked profile is applied. Only these settings change the links: a profile you
+  pick by hand or from a script lasts until the source next changes or you next sign in.
+- **USB-C chargers**: a command of yours tells them from the AC adapter (see [USB-C chargers](#usb-c-chargers)).
+- **UPS**: with [UPS Tools](https://github.com/dkozlov-ua/ups-tools) watching the UPS your AC adapter is plugged into,
+  losing the grid switches the profile too (see [UPS](#ups)).
+- **Commands that run as administrator**, without a prompt each time, and **scripts** kept where only administrators can
+  change them (see [Running as administrator](#running-as-administrator)).
+- **Command line** for hotkey tools and scripts: `PcPowerTools.exe --profile-set Silent` (see
+  [Switching profiles from scripts](#switching-profiles-from-scripts)).
+- **Tray icon** in the active profile's colour. A click opens the panel with the profiles; a right-click opens a menu
+  with them and Exit.
+- **Updates**: **Check for updates** looks for a newer release here; **Update to X.Y.Z** downloads its setup, checks it
+  against the SHA-256 GitHub lists for it and runs it, which updates the app and starts it again. Nothing is checked
+  unless you ask.
+- **Local**: no account and no telemetry.
 
-- **Profiles.** As many as you like, each with a name, a colour and its commands. Click one to
-  switch to it; its commands run in order, and the first that fails or runs past its timeout
-  stops the rest (you get a notification saying which one and why).
-- **Power source links.** Pick the profile for *On AC adapter*, *On USB-C*, *On battery* and
-  *On UPS*.
-  When the PC switches source, you get a notification and the linked profile is applied. Only
-  these settings change the links: a profile you pick by hand, or set with `--profile-set` or
-  `--profile-set-for`, stays only until the source next changes (or you next sign in).
-- **Tray icon in the profile's colour**, so you can see the active profile at a glance.
-  Right-click for the profile menu. A click opens the flyout with the profile buttons; its
-  **gear** opens the settings beside it (power source, profiles' commands, scripts, and the app's own
-  options, updates and Exit), as in
-  G-Helper. The (i) buttons there explain each part.
-- **Commands that run as administrator**, without a prompt each time, and **scripts** kept
-  where only administrators can change them. See [Running as administrator](#running-as-administrator).
-- **Start with Windows**, and updates from GitHub Releases on a click.
-- **A command line** for hotkey tools and scripts: `PcPowerCtl.exe --profile-set Silent`.
+## Requirements
+
+- Windows 10 or 11 (x64)
+- Administrator rights to install it: the profiles are kept and run by a Windows service
+
+The .NET runtime comes with the setup.
 
 ## Install
 
-Download `PcPowerCtl-X.Y.Z-setup.exe` from the
-[latest release](https://github.com/dkozlov-ua/pc-power-ctl/releases/latest) and run it. It
-installs for the whole PC into `C:\Program Files\PcPowerCtl`, so Windows asks for administrator
-rights, and registers the *PC Power Ctl* service, which starts with Windows. The setup isn't
-signed, so SmartScreen may ask first: *More info*, then *Run anyway*. A first start of the tray
-app turns *Start with Windows* on for you.
+Download `PcPowerTools-X.Y.Z-setup.exe` from [Releases](https://github.com/dkozlov-ua/pc-power-tools/releases) and run
+it. It installs for the whole PC into `C:\Program Files\PcPowerTools`, with a *PC power tools* Start menu shortcut, and
+registers the *PC power tools* service, which starts with Windows. Running a newer setup, or **Update** in the app,
+updates that folder in place; uninstall it from Settings → Apps → *Installed apps*. The setup isn't signed, so
+SmartScreen may ask you to confirm (*More info* → *Run anyway*).
 
-Updates: *Check for updates* at the bottom of the settings (Windows asks for administrator rights).
-Uninstall from Settings > Apps > Installed apps; your profiles, scripts and the service's log
-stay in `%ProgramData%\PcPowerCtl`.
+**Coming from PC Power Ctl**, the name this app had before: uninstall it first (Settings → Apps → *Installed apps*),
+because the two would both switch profiles. It leaves its data behind, and on its first start PC power tools copies the
+profiles, scripts, links and UPS from there. Its commands and scripts get the new names of the
+[environment variables](#environment-variables); script files of your own that use the old `PCPOWERCTL_` ones, and
+anything that calls `PcPowerCtl.exe`, are yours to change.
 
-Coming from 1.x, which installed per user into `%LOCALAPPDATA%\Programs\PcPowerCtl`: uninstall
-it first. Its profiles are not carried over.
+## Usage
 
-## Writing commands
+- Click the tray icon to open the panel; click it again, press Esc or click elsewhere to close it. Its gear opens the
+  settings beside it: power source, the profiles' commands, scripts, *Start with Windows*, updates and Exit. Every
+  change is saved at once, and the (i) buttons explain each part.
+- *Start with Windows* is turned on when the app first starts.
+- The service keeps the profiles, follows the power source and runs the commands, so automatic switching works without
+  the tray app.
+- Settings, scripts and the service's log are in `%ProgramData%\PcPowerTools` (`settings.json`, `scripts`,
+  `service.log`); the folder button at the bottom of the settings opens it. The log has what each command printed and
+  how it ended. The tray app's log is in `%LOCALAPPDATA%\PcPowerTools`. An uninstall leaves them all.
 
-Each command runs as if typed into a terminal (`cmd.exe`), hidden, as you, in your session,
-with your normal rights unless you tick *Admin* for it:
+### Writing commands
+
+Each command runs as if typed into a terminal (`cmd.exe`), hidden, as you, in your session, with your normal rights
+unless you tick *Admin* for it:
 
 ```bat
 powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e
@@ -62,172 +73,194 @@ start "" "C:\Tools\FanControl\FanControl.exe" -c Quiet.json
 powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Scripts\silent.ps1"
 ```
 
-FanControl's `-c` switches the config of a running FanControl, but starts FanControl when it
-isn't running, and then never exits; `start ""` makes the command return at once either way.
-The command lines of Lenovo Legion Toolkit and other tools vary by version: check their
-documentation for the exact switches.
+- A command must finish before the next one starts, within its timeout (60 s unless you set another). One that runs past
+  it is stopped, together with everything it started. To start something that keeps running, use
+  `start "" "C:\path\app.exe" args`, which returns at once: FanControl's `-c`, for one, switches the config of a running
+  FanControl, but starts FanControl when it isn't running, and then never exits.
+- A command fails when it exits with a code other than 0. The commands after it are skipped.
+- Commands get no input: one that asks a question reads "nothing" and goes on, or fails.
+- Commands without *Admin* run only while someone is signed in at the PC, as that user. With no one signed in, such a
+  command fails and the profile's later commands are skipped. The startup profile (the one linked to the power source,
+  or else the last one) is applied when you sign in, and when the service starts while you are signed in.
 
-- A command **must finish** before the next one starts, within its timeout (60 s unless you set
-  another). A command that runs past it is stopped, together with everything it started. To
-  start something that keeps running, use `start "" "C:\path\app.exe" args`, which returns at
-  once.
-- A command **fails** when it exits with a code other than 0. The commands after it are skipped.
-- Commands get no input: one that asks a question reads "nothing" and goes on (or fails).
-- Unticked commands run only while someone is signed in at the console, as that user (with no
-  one signed in, such a command fails and the profile's later commands are skipped). The startup
-  profile (the one linked to the power source, or else the last one) is applied when you sign
-  in, and when the service starts while you are signed in.
-- Every command sees these environment variables:
+### Environment variables
 
-  | Variable | Value |
-  |---|---|
-  | `PCPOWERCTL_PROFILE_NAME` | the profile being applied |
-  | `PCPOWERCTL_POWER_SOURCE` | `ac`, `usbc`, `battery` or `ups` |
-  | `PCPOWERCTL_REASON` | `startup`, `manual`, `power-source` or `command-line` (`detect` for the detection command) |
-  | `PCPOWERCTL_SCRIPTS` | the scripts folder, `%ProgramData%\PcPowerCtl\scripts` |
+Every command gets these:
 
-  A profile's name can't hold `" % ! ^ & | < >`, so cmd reads `%PCPOWERCTL_PROFILE_NAME%` as plain
-  text. Other characters (`' ; $`) stay, so quote it with care inside a PowerShell line. The name
-  of a profile with commands that run as administrator is changed only in the administrator window.
+| Variable | Value |
+|---|---|
+| `PCPOWERTOOLS_PROFILE_NAME` | The profile being applied |
+| `PCPOWERTOOLS_POWER_SOURCE` | `ac`, `usbc`, `battery` or `ups` |
+| `PCPOWERTOOLS_REASON` | `startup`, `manual`, `power-source` or `command-line` (`detect` for the detection command) |
+| `PCPOWERTOOLS_SCRIPTS` | The scripts folder, `%ProgramData%\PcPowerTools\scripts` |
 
-What each command printed, and how it ended, is in the service's log,
-`%ProgramData%\PcPowerCtl\service.log` (the folder button at the bottom of the settings opens that folder).
+A profile's name can't hold `" % ! ^ & | < >`, so cmd reads `%PCPOWERTOOLS_PROFILE_NAME%` as plain text. Other characters
+(`' ; $`) stay, so quote it with care inside a PowerShell line.
+
+### Switching profiles from scripts
+
+```powershell
+PcPowerTools.exe --profile-set Silent         # a profile, by its name (case doesn't matter)
+PcPowerTools.exe --profile-set-for battery    # the profile linked to ac, usbc, battery or ups
+```
+
+The service switches and runs the commands, so the tray app needn't be running, and anyone signed in can do it. Neither
+changes the links: the next power source change switches as usual. The command returns once the profile's commands have
+run, with one of these exit codes:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Applied |
+| 1 | Wrong arguments |
+| 2 | No such profile, or none linked to that source (USB-C has none without a detection command, nor the UPS until one is chosen) |
+| 3 | A command failed |
+| 4 | The service didn't answer |
+| 5 | Another profile was chosen meanwhile |
+
+`PcPowerTools.exe --background` starts in the tray without opening the panel (used by *Start with Windows*), and
+`PcPowerTools.exe --admin`, run as administrator, opens the administrator window.
 
 ## Running as administrator
 
-Many firmware tools refuse to run without administrator rights. Tick **Admin** under a command
-and the service runs it as administrator, with no prompt. Commands that don't need it should
-stay unticked.
+Many firmware tools refuse to run without administrator rights. Tick **Admin** under a command and the service runs it
+as administrator, with no prompt. Leave it unticked for commands that don't need it.
 
-An *Admin* command runs as **SYSTEM**, the PC's own account, not as you: a program running as
-you can change your registry settings, your Documents and your PowerShell modules, and anything
-run with your administrator rights would read those. So an *Admin* command doesn't see your
-settings or folders (`%USERPROFILE%` and `%APPDATA%` are SYSTEM's), and it runs hidden, in the
-background session: a program it starts shows no window. Tools that need you (your settings, a
-running app of yours) belong in unticked commands.
+An *Admin* command runs as SYSTEM, the PC's own account, not as you: a program running as you can change your registry
+settings, your Documents and your PowerShell modules, and anything run with your administrator rights would read those.
+So an *Admin* command doesn't see your settings or folders (`%USERPROFILE%` and `%APPDATA%` are SYSTEM's), and a program
+it starts shows no window. Commands that need you (your settings, a running app of yours) belong unticked.
 
-Anything that decides what runs as administrator takes administrator rights to change, or a
-program running as you could use PC Power Ctl to get them:
+Whatever decides what runs as administrator takes administrator rights to change; otherwise a program running as you
+could use PC power tools to get them:
 
-- **Only the administrator window changes it.** The tray's window shows commands that run as
-  administrator, and the scripts, but can't change them. *Edit as administrator* (the shield
-  button under *Profile settings*, in the settings) opens the administrator window, which is the
-  settings alone, after Windows asks; there you
-  can tick *Admin*, write and change those commands, the detection command's *Run as
-  administrator*, and the scripts. Names, colours, links and the other commands can be changed
-  in either window.
-- **Only files only administrators can change.** Before it runs a command as administrator, the
-  service checks every file and folder the command line names, and the program it starts (found
-  as `cmd.exe` would find it), together with the folders above them. If any of them can be
-  changed without administrator rights (your own folders, a tool you unpacked into
-  `C:\Tools` as yourself, a network share), the command isn't run and the window says which
-  file and why. Install tools under `C:\Program Files`, or keep scripts in the app (below).
-  This check reads the command line, not what the programs it starts go on to do.
-- **A clean environment.** A command run as administrator gets SYSTEM's environment, with
-  `PATH` cut down to folders only administrators can change and `TEMP` in
-  `%ProgramData%\PcPowerCtl\temp`. It starts in the scripts folder.
+- **Only the administrator window changes it.** *Edit as administrator* (the shield button under *Profile settings*)
+  opens it after Windows asks. There you can tick *Admin*, and change the *Admin* commands, the scripts, and the
+  detection command's *Run as administrator*. The names of profiles with *Admin* commands change only there too. The
+  rest can be changed in either window.
+- **Only files that only administrators can change.** Before it runs an *Admin* command, the service checks every file
+  and folder the command line names, the program it starts, and the folders above them. If any of them can be changed
+  without administrator rights (your own folders, a tool you unpacked into `C:\Tools` as yourself, a network share), the
+  command isn't run, and the window says which file and why. Install tools under `C:\Program Files`, or keep scripts in
+  the app. The check reads the command line, not what the programs it starts go on to do.
+- **A clean environment.** The command gets SYSTEM's environment, with `PATH` cut down to folders only administrators
+  can change and `TEMP` in `%ProgramData%\PcPowerTools\temp`. It starts in the scripts folder.
 
 ### Scripts
 
-Anything longer than a line belongs in a script under **Scripts**. The service writes each one
-to `%ProgramData%\PcPowerCtl\scripts`, where only administrators can change it, so a command run
-as administrator can run it safely:
+Anything longer than a line belongs in a script under **Scripts**, in the administrator window. The service writes each
+one to `%ProgramData%\PcPowerTools\scripts`, where only administrators can change it, so an *Admin* command can run it:
 
 ```bat
-powershell -NoProfile -ExecutionPolicy Bypass -File "%PCPOWERCTL_SCRIPTS%\silent.ps1"
-call "%PCPOWERCTL_SCRIPTS%\fan.cmd"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PCPOWERTOOLS_SCRIPTS%\silent.ps1"
+call "%PCPOWERTOOLS_SCRIPTS%\fan.cmd"
 ```
 
-A script needs a file name with an extension (`silent.ps1`, `fan.cmd`). Scripts are added and
-changed in the administrator window.
+A script needs a file name with an extension (`silent.ps1`, `fan.cmd`).
 
 ## USB-C chargers
 
-Windows only knows whether the PC runs on line power or on battery. Which charger is plugged in
-is known only to the manufacturer's firmware and tools, so PC Power Ctl asks you: set a **USB-C
-detection command** under *Power source*. It runs when the PC is on line power and prints `ac`
-or `usbc` (or `battery`) as its first line. Until you set one, line power is always the AC
-adapter, and *On USB-C* can't be linked. *Detect* runs it at once and shows what it said.
+Windows only knows whether the PC runs on line power or on battery. Which charger is plugged in is known only to the
+manufacturer's firmware and tools, so PC power tools asks you: set a **USB-C detection command** under *Power source*. It
+runs while the PC is on line power and prints `ac` or `usbc` (or `battery`) as its first line. Until you set one, line
+power is always the AC adapter, and *On USB-C* can't be linked. *Detect* runs it at once and shows what it said.
 
-It runs when Windows reports a power change, and also every 30 seconds while the PC is on line
-power: swapping one charger for another without unplugging both (plugging the AC adapter in
-beside a USB-C monitor) changes nothing Windows reports, so a switch like that is found within
-30 seconds. Keep the command quick; a failing one is logged once, not every 30 seconds.
-
-A detection command is usually a short script around your vendor's tool, for example:
+It is usually a short script around your vendor's tool, kept under *Scripts*, e.g. `charger.ps1`:
 
 ```powershell
-# C:\Scripts\charger.ps1 - print "usbc" or "ac". Replace the test with what your PC reports.
+# Print "usbc" or "ac". Replace the test with what your PC reports.
 $charger = <query your vendor's tool or WMI class here>
 if ($charger -match 'USB') { 'usbc' } else { 'ac' }
 ```
 
-and the command is `powershell -NoProfile -ExecutionPolicy Bypass -File "%PCPOWERCTL_SCRIPTS%\charger.ps1"`
-with the script kept under *Scripts*. Tick *Run as administrator* if your vendor's tool needs it.
-If it fails or prints anything else, the source counts as AC and the window says why.
+The command is then `powershell -NoProfile -ExecutionPolicy Bypass -File "%PCPOWERTOOLS_SCRIPTS%\charger.ps1"`. Tick *Run
+as administrator* if your vendor's tool needs it.
+
+- It runs when Windows reports a power change, and every 30 seconds on line power: swapping one charger for another
+  without unplugging both changes nothing Windows reports. Keep it quick.
+- If it fails or prints anything else, the source counts as the AC adapter and the window says why.
 
 ## UPS
 
 When the AC adapter is plugged into a UPS and the grid goes, Windows still sees line power. With
-[UPS Tools](https://github.com/dkozlov-ua/ups-tools) watching the UPS, PC Power Ctl can tell:
+[UPS Tools](https://github.com/dkozlov-ua/ups-tools) watching the UPS, PC power tools can tell: on the AC adapter, the
+source becomes *UPS* when the grid is lost, and the AC adapter again when it is back. On battery or USB-C the UPS is
+ignored.
 
-- On the **AC adapter**, the source becomes **UPS** when the UPS loses the grid, and the AC
-  adapter again when the grid is back.
-- On **battery** or **USB-C**, the UPS is ignored. Plugging the AC adapter in during an outage
-  goes straight to the UPS's profile.
-
-To set it up, turn on *Configuration > Network sharing* in UPS Tools, copy its **sharing code**
-into *Power source* in PC Power Ctl's settings, then choose the UPS from the list and a profile
-for *On UPS*. The UPS may be connected to UPS Tools on this PC, on another one or on a phone: the
-service hears which device has it and reads it through that one. It only listens. It never
-connects to the UPS and never takes it over from UPS Tools.
+To set it up, turn on *Configuration → Network sharing* in UPS Tools, copy its **sharing code** into *Power source* in
+the settings here, then choose the UPS from the list and a profile for *On UPS*. The UPS may be connected to UPS Tools on
+this PC, on another one or on a phone. PC power tools only listens: it never connects to the UPS or takes it over.
 
 - The switch comes as soon as UPS Tools reads the UPS (its *update period*), plus about 2 seconds.
-- **If the UPS stops answering** (UPS Tools isn't running, the UPS is out of its reach), the last
-  known state holds until it answers again, and the settings say so. So a PC on the UPS's profile
-  stays on it even if the grid comes back meanwhile. Before the first reading, it counts as on
-  the grid.
+- If the UPS stops answering (UPS Tools isn't running, or the UPS is out of its reach), the last known state holds until
+  it answers again, and the settings say so. Before the first reading, it counts as on the grid.
 - Without a USB-C detection command, any charger counts as the AC adapter, for the UPS too.
-- The sharing code is stored encrypted for the service's account, and the window never shows it
-  again. *Forget* deletes it, and the service then stops listening.
-- The setup adds a Windows Firewall rule that lets the service, and only it, receive UPS Tools'
-  announcements (UDP port 47870) from the local network.
+- The sharing code is stored encrypted for the service's account, and the window never shows it again. *Forget* deletes
+  it, and the service then stops listening.
+- The setup adds a Windows Firewall rule that lets the service, and only it, receive UPS Tools' announcements (UDP port
+  47870) from the local network.
+- If UPS Tools runs scripts that call `--profile-set-for` when the grid goes or comes back, remove them: they would
+  switch profiles as well.
 
-If UPS Tools runs `PcPowerCtl.exe --profile-set-for` scripts when the grid goes or comes back,
-remove them: they would switch profiles as well.
-
-## Command line
+## Development
 
 ```
-PcPowerCtl.exe                          open the window (of the app already running, if one is)
-PcPowerCtl.exe --background             start in the tray only
-PcPowerCtl.exe --admin                  the administrator window (run it as administrator)
-PcPowerCtl.exe --profile-set <name>     switch to a profile and wait for its commands
-PcPowerCtl.exe --profile-set-for <src>  the same for the profile linked to ac, usbc, battery or ups
+dotnet build src/PcPowerTools.sln
+dotnet test src/PcPowerTools.sln -c Release          # everything, UI tests included
+dotnet test tests/PcPowerTools.Tests -c Release      # the controller, the service, view models, the setup script
+dotnet test tests/PcPowerTools.UiTests -c Release    # end to end: drives the app's windows
 ```
 
-`--profile-set` takes a profile's name (case doesn't matter) and asks the service, which runs
-the commands; the tray app needn't be running. Anyone signed in can switch profiles. Its exit
-code: `0` applied, `1` bad arguments, `2` no such profile, `3` a command failed, `4` the
-service didn't answer, `5` another profile was chosen meanwhile.
-
-`--profile-set-for` switches to the profile linked to a power source (`ac`, `usbc`,
-`battery` or `ups`; `usb-c`, `typec` and `type-c` work too), as if the PC had switched to it, without
-changing which profile is linked: say, the battery's profile while plugged in. Its exit codes
-are the same; `2` means no profile is linked to that source (USB-C has none without a detection
-command, nor the UPS until one is chosen). Neither command changes the links: the next power source change switches as usual.
-
-## Building
-
-The .NET 10 SDK and, for the setup, Inno Setup 6. See [CLAUDE.md](CLAUDE.md) for the layout and
-[RELEASE.md](RELEASE.md) for releases.
+It needs the .NET 10 SDK, and Inno Setup 6 for the setup (`winget install JRSoftware.InnoSetup`). To run it beside an
+installed copy, start the service in the foreground, then the tray app, both as the instance `dev`:
 
 ```powershell
-# The service in the foreground, as you, then the tray app talking to it: both as instance "dev",
-# so neither meets an installed copy.
-$env:PCPOWERCTL_INSTANCE = 'dev'
-dotnet run --project src/PcPowerCtl.Service -- --console
-dotnet run --project src/PcPowerCtl
-dotnet test src/PcPowerCtl.sln -c Release
-.\package.ps1
+$env:PCPOWERTOOLS_INSTANCE = 'dev'
+dotnet run --project src/PcPowerTools.Service -- --console
+dotnet run --project src/PcPowerTools    # in another terminal, with the same variable
 ```
+
+| Path | Contents |
+|---|---|
+| `src/PcPowerTools` | WPF tray app (Fluent theme, tray icon, the panel, the settings, Start with Windows, updates). It runs as you, and shows and changes what the service does |
+| `src/PcPowerTools.Service` | The Windows service, running as SYSTEM, and how it starts commands in your session |
+| `src/PcPowerTools.Core` | Everything without UI: the profiles and settings, switching (`PowerController`), the power source, the UPS listener, who may change what (`ElevationPolicy`), the checks on *Admin* commands, the pipe between app and service |
+| `tests/PcPowerTools.Tests` | Core, the service, the view models against fakes, the real windows, and the setup script against the app |
+| `tests/PcPowerTools.UiTests` | End to end: starts the service in the foreground and the app, and uses it through UI Automation |
+| `scripts/New-AppIcon.ps1` | Redraws the icon |
+| `installer/PcPowerTools.iss` | The Inno Setup script for the setup |
+| `package.ps1`, `publish.ps1` | Build the setup, publish a GitHub release: see [Releases](#releases) |
+
+### Testing
+
+- **Instances.** `PCPOWERTOOLS_INSTANCE=name` runs a separate copy of the app and the service: its own settings and logs
+  (`%LOCALAPPDATA%\PcPowerTools-name`), single-instance signals, pipe and Start with Windows entry. It neither touches nor
+  talks to the installed copy. The UI tests run as such instances.
+- **Simulated power.** With `PCPOWERTOOLS_SIMULATOR` set to a JSON file, e.g. `{"Online": true, "UpsGrid": true}`, that
+  file is the power line and the UPS, and notifications are only logged (see `Simulator`).
+- The UI tests and the window tests need a desktop session, and the desktop to themselves while they run.
+
+### Releases
+
+There is no CI: a release is built and published from a local checkout.
+
+1. Set `<Version>` to `X.Y.Z` in `src/PcPowerTools/PcPowerTools.csproj`, the version that counts, and in
+   `src/PcPowerTools.Service/PcPowerTools.Service.csproj`.
+2. Write the notes at `docs/release-notes/vX.Y.Z.md`, for someone deciding whether to update now. Say plainly when what
+   users' scripts depend on changes: when profiles switch, how commands run, their variables, the exit codes.
+3. Run all the tests, commit and push `main`.
+4. Run `.\publish.ps1`. It builds the setup (`package.ps1`, which also checks that the packaged app and service start),
+   creates the GitHub release with it, and confirms that GitHub's SHA-256 is that of the setup it built.
+
+The tests run the service in the foreground as you, so they never cover how the installed one runs commands. When that
+changes, install the setup and check that `whoami` in a command logs your account, and `nt authority\system` with *Admin*
+ticked; that an *Admin* command naming a file of yours is refused; and that a profile is applied when you sign in and
+when the charger changes.
+
+## Inspired by
+
+The panel by the clock, and switching with the power source, follow [G-Helper](https://github.com/seerge/g-helper) by
+seerge, which does it for ASUS laptops. The panel's code, the updates and the way releases are made come from
+[Display tools](https://github.com/dkozlov-ua/display-tools), which is based on
+[Gloam](https://github.com/halideworks/gloam) by halideworks.
+
+[MIT license](LICENSE.txt). [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) lists the components the setup ships.
