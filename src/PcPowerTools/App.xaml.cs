@@ -22,8 +22,17 @@ namespace PcPowerTools
         private TrayIcon? _tray;
         private RegisteredWaitHandle? _showWait;
 
+        /// <summary>
+        /// Set by Program.Main alone. WPF queues OnStartup from the Application's constructor, not
+        /// from Run: a test that only wants the resources would start the real app too, with a tray
+        /// icon and a window that change the installed service's settings and switch its profiles.
+        /// </summary>
+        internal bool IsStartedByMain { get; init; }
+
         protected override void OnStartup(StartupEventArgs e)
         {
+            if (!IsStartedByMain) return;
+
             // The file sink first: a WinExe's console output goes nowhere.
             InitializeLog();
             try

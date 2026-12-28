@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Windows;
 using System.Windows.Threading;
 
 namespace PcPowerTools.Tests;
@@ -18,10 +19,27 @@ internal static class WpfTestHost
         ExceptionDispatchInfo? failure = null;
         Host.Value.Invoke(() =>
         {
-            try { body(); }
+            try
+            {
+                EnsureApp();
+                body();
+            }
             catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
         });
         failure?.Throw();
+    }
+
+    /// <summary>
+    /// The app's resources, for the windows a test builds. Before anything else, as in the app: the
+    /// first control a process makes settles the default font size, 14 with the app's theme and 12
+    /// without, and the tests run in any order.
+    /// Never set <see cref="App.IsStartedByMain"/> here: the next pump would start the real app in the
+    /// test process, which talks to the installed service, puts an icon in the tray, and opens a
+    /// flyout that takes the focus from the test's.
+    /// </summary>
+    private static void EnsureApp()
+    {
+        if (Application.Current == null) new App().InitializeComponent();
     }
 
     internal static void Pump(TimeSpan duration)

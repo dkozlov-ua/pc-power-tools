@@ -93,8 +93,16 @@ internal sealed class AppUnderTest : IDisposable
 
     public ProcessStartInfo StartInfo(params string[] args) => StartInfoFor(Exe, args);
 
+    /// <summary>
+    /// Whether the tests run from an elevated shell, where --admin is the real administrator window:
+    /// it ignores the instance and the simulator by design, and changes the installed service.
+    /// </summary>
+    public static bool IsElevated { get; } = ClientIdentity.OfCurrentProcess() == ClientRights.Admin;
+
     private ProcessStartInfo StartInfoFor(string exe, params string[] args)
     {
+        if (IsElevated && args.Contains("--admin"))
+            throw new InvalidOperationException("Elevated, --admin would open the real administrator window, on the installed service.");
         var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         psi.Environment[AppInstance.EnvironmentVariable] = Instance;

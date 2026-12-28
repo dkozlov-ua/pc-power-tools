@@ -97,6 +97,8 @@ public sealed class ElevationUiTests : IDisposable
     [Fact]
     public void The_administrator_window_is_a_window_of_its_own()
     {
+        // Elevated, it would be the real one, on the installed service (AppUnderTest.IsElevated).
+        if (AppUnderTest.IsElevated) return;
         _app.SeedProfiles();
         _app.StartService();
 

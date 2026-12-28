@@ -77,10 +77,13 @@ design, so from an elevated shell it always targets the installed service.
   permission check, real-`cmd.exe` tests of `ShellCommandRunner`, and `FlyoutWindowTests`, which
   builds the real window and saves it to `%TEMP%\PcPowerToolsFlyout.png`. Look at the UI through
   that PNG: screen capture of WPF on an HDR desktop comes out blank. A few ACL tests need an
-  elevated test process and return early without one.
+  elevated test process and return early without one. WPF tests run in `WpfTestHost.Run`, which loads
+  the app's resources first. WPF queues `OnStartup` from the `App` constructor, so it does nothing
+  unless `Program.Main` set `IsStartedByMain`: the real one talks to the installed service.
 - `tests/PcPowerTools.UiTests` starts `PcPowerTools.Service.exe --console --client-rights <x>` and the
   real `PcPowerTools.exe`, and drives the window with UI Automation. Fixed client rights make the
-  tests behave the same from an elevated shell or not. Two environment variables isolate them:
+  tests behave the same from an elevated shell or not, except the `--admin` one, which returns early
+  in one: elevated, that window ignores the two variables below and is the real one. Two environment variables isolate them:
   `PCPOWERTOOLS_INSTANCE=<name>` (`AppInstance`) gives both their own data folder
   (`%LOCALAPPDATA%\PcPowerTools-<name>`), mutexes, show signal, service pipe and Run value;
   `PCPOWERTOOLS_SIMULATOR=<power.json>` (`Simulator`) replaces the real power line with a file

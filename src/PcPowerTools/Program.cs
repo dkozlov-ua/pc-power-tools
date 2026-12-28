@@ -121,7 +121,7 @@ namespace PcPowerTools
             StartsInBackground = !IsAdminWindow && HasArgument(args, StartupManager.BackgroundArgument);
             ShowSignal = new EventWaitHandle(false, EventResetMode.AutoReset, showName);
 
-            var app = new App();
+            var app = new App { IsStartedByMain = true };
             app.InitializeComponent();
             return app.Run();
         }
