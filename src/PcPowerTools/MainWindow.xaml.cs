@@ -24,6 +24,7 @@ namespace PcPowerTools
         private readonly MainViewModel _viewModel;
         private readonly SettingsWindow _settings;
         private DateTime _hiddenAtUtc = DateTime.MinValue;
+        private bool _placed;
         private bool _closing;
 
         public MainWindow(MainViewModel viewModel)
@@ -35,6 +36,11 @@ namespace PcPowerTools
 
             SourceInitialized += (_, _) => NativeMethods.TryRoundCorners(new WindowInteropHelper(this).Handle);
 
+            // It grows while it is open (a new profile, a problem): downwards, by itself, and off the screen.
+            SizeChanged += (_, _) =>
+            {
+                if (_placed) MoveIntoPlace();
+            };
             Deactivated += (_, _) => HideIfNeitherActive();
             _settings.Deactivated += (_, _) => HideIfNeitherActive();
             PreviewKeyDown += (_, e) =>
@@ -78,6 +84,7 @@ namespace PcPowerTools
             _settings.HideFlyout();
             if (!IsVisible) return;
             _hiddenAtUtc = DateTime.UtcNow;
+            _placed = false;
             Hide();
             _viewModel.OnHidden();
         }
@@ -124,12 +131,17 @@ namespace PcPowerTools
 
         private void Place()
         {
-            if (!FlyoutPlacement.TryGetAreas(this, out Rect workArea, out Rect bounds)) return;
-            Point anchor = FlyoutPlacement.TrayCorner(bounds, workArea);
-
+            if (!FlyoutPlacement.TryGetAreas(this, out Rect workArea, out _)) return;
             MaxHeight = FlyoutPlacement.MaxHeight(workArea);
             UpdateLayout();
-            Point position = FlyoutPlacement.Place(workArea, new Size(ActualWidth, ActualHeight), anchor);
+            MoveIntoPlace();
+            _placed = true;
+        }
+
+        private void MoveIntoPlace()
+        {
+            if (!FlyoutPlacement.TryGetAreas(this, out Rect workArea, out Rect bounds)) return;
+            Point position = FlyoutPlacement.Place(workArea, new Size(ActualWidth, ActualHeight), FlyoutPlacement.TrayCorner(bounds, workArea));
             Left = position.X;
             Top = position.Y;
         }

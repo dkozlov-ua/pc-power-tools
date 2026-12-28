@@ -7,6 +7,7 @@ using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PcPowerTools.Core;
+using PcPowerTools.Services;
 using PcPowerTools.TestSupport;
 using PcPowerTools.ViewModels;
 using Xunit;
@@ -48,12 +49,6 @@ namespace PcPowerTools.Tests
                 vm.EditedProfileId = "perf";
                 rig.Settings.TryUpdate(s => s.Profiles[1].Steps[0].Command = "\"C:\\Program Files\\FanControl\\FanControl.exe\" -c Quiet.json");
 
-                if (Application.Current == null)
-                {
-                    var app = new App();
-                    app.InitializeComponent();
-                }
-
                 rig.Ups.Set(grid: false);
                 var window = new MainWindow(vm) { Left = -20000, Top = -20000 };
                 window.Show();
@@ -94,6 +89,139 @@ namespace PcPowerTools.Tests
                     settings.CloseForExit();
                 }
             });
+        }
+
+        [Fact]
+        public void The_flyouts_stay_in_place_on_the_screen_when_their_size_changes()
+        {
+            using var desktop = DesktopLock.Take();
+            WpfTestHost.Run(() =>
+            {
+                using var rig = new Rig();
+                using var vm = new MainViewModel(rig.Service, new FakeUpdater(), new FakeStartupRegistration(),
+                    post: action => action(), exit: () => { });
+                vm.Start();
+
+                var window = new MainWindow(vm);
+                SettingsWindow settings = window.Settings;
+                try
+                {
+                    window.ShowFlyout();
+                    window.ToggleSettings();
+                    WpfTestHost.Pump(TimeSpan.FromMilliseconds(300));
+                    AssertInPlace(window);
+                    AssertBeside(settings, window);
+
+                    double before = window.ActualHeight;
+                    Assert.True(rig.Settings.TryUpdate(s =>
+                    {
+                        for (int i = 1; i <= 9; i++) s.Profiles.Add(new PowerProfile { Id = $"more-{i}", Name = $"More {i}" });
+                    }));
+                    OpenExplanations(settings);
+                    WpfTestHost.Pump(TimeSpan.FromMilliseconds(300));
+                    Assert.True(window.ActualHeight > before + 50, "the flyout did not grow");
+                    AssertInPlace(window);
+                    AssertBeside(settings, window);
+
+                    // On a small screen the settings are as tall as they may be from the start, and
+                    // cannot grow: they are made smaller, then let go, whatever the screen.
+                    ResizeAndCheck(settings, () => AssertBeside(settings, window));
+                }
+                finally
+                {
+                    window.CloseForExit();
+                }
+            });
+        }
+
+        [Fact]
+        public void The_administrator_window_stays_in_place_on_the_screen_when_its_size_changes()
+        {
+            using var desktop = DesktopLock.Take();
+            WpfTestHost.Run(() =>
+            {
+                using var rig = new Rig();
+                using var vm = new MainViewModel(rig.Service, new FakeUpdater(), new FakeStartupRegistration(),
+                    post: action => action(), exit: () => { }, isAdminWindow: true);
+                vm.Start();
+
+                var window = new SettingsWindow(vm, isAdminWindow: true);
+                try
+                {
+                    window.ShowAlone();
+                    WpfTestHost.Pump(TimeSpan.FromMilliseconds(300));
+                    AssertInPlace(window);
+
+                    OpenExplanations(window);
+                    WpfTestHost.Pump(TimeSpan.FromMilliseconds(300));
+                    AssertInPlace(window);
+
+                    ResizeAndCheck(window, () => AssertInPlace(window));
+                }
+                finally
+                {
+                    window.CloseForExit();
+                }
+            });
+        }
+
+        [Fact]
+        public void The_tests_never_start_the_real_app()
+        {
+            using var desktop = DesktopLock.Take();
+            WpfTestHost.Run(() =>
+            {
+                WpfTestHost.Pump(TimeSpan.FromMilliseconds(300));
+
+                // Every test closes its own windows: one that is left was opened by App.OnStartup.
+                Assert.Empty(Application.Current.Windows.OfType<MainWindow>());
+            });
+        }
+
+        private static void OpenExplanations(Window settings)
+        {
+            foreach (string id in new[] { "DetectionInfo", "UpsInfo", "CommandsInfo", "ScriptsInfo" })
+                Find<System.Windows.Controls.Primitives.ToggleButton>(settings, id).IsChecked = true;
+        }
+
+        private static void ResizeAndCheck(Window window, Action check)
+        {
+            double tallest = window.MaxHeight, before = window.ActualHeight;
+            window.MaxHeight = before - 150;
+            WpfTestHost.Pump(TimeSpan.FromMilliseconds(300));
+            Assert.True(window.ActualHeight < before - 100, $"{window.Title} did not shrink");
+            check();
+
+            window.MaxHeight = tallest;
+            WpfTestHost.Pump(TimeSpan.FromMilliseconds(300));
+            Assert.True(window.ActualHeight > before - 50, $"{window.Title} did not grow back");
+            check();
+        }
+
+        /// <summary>In the notification area's corner of the screen, and whole.</summary>
+        private static void AssertInPlace(Window window)
+        {
+            Assert.True(FlyoutPlacement.TryGetAreas(window, out Rect workArea, out Rect bounds));
+            AssertAt(window, workArea, FlyoutPlacement.Place(workArea, new Size(window.ActualWidth, window.ActualHeight),
+                FlyoutPlacement.TrayCorner(bounds, workArea)));
+        }
+
+        /// <summary>Beside the main flyout, and whole.</summary>
+        private static void AssertBeside(Window settings, Window main)
+        {
+            Assert.True(FlyoutPlacement.TryGetAreas(settings, out Rect workArea, out _));
+            AssertAt(settings, workArea, FlyoutPlacement.Beside(workArea,
+                new Rect(main.Left, main.Top, main.ActualWidth, main.ActualHeight), new Size(settings.ActualWidth, settings.ActualHeight)));
+        }
+
+        private static void AssertAt(Window window, Rect workArea, Point expected)
+        {
+            Assert.True(window.IsVisible, $"{window.Title} is hidden.");
+            var at = new Rect(window.Left, window.Top, window.ActualWidth, window.ActualHeight);
+            // Windows are placed on whole pixels.
+            Assert.True(Math.Abs(at.Left - expected.X) <= 1.5 && Math.Abs(at.Top - expected.Y) <= 1.5, $"{window.Title} at {at} is not at {expected}.");
+            workArea.Inflate(1.5, 1.5);
+            Assert.True(workArea.Contains(at), $"{window.Title} at {at} is outside {workArea}.");
         }
 
         private static HashSet<string> Ids(Window window) =>

@@ -22,6 +22,7 @@ namespace PcPowerTools
     {
         private readonly MainViewModel _viewModel;
         private readonly bool _isAdminWindow;
+        private bool _placed;
         private bool _closing;
 
         public SettingsWindow(MainViewModel viewModel, bool isAdminWindow = false)
@@ -33,6 +34,12 @@ namespace PcPowerTools
 
             SourceInitialized += (_, _) => NativeMethods.TryRoundCorners(new WindowInteropHelper(this).Handle);
 
+            // An explanation behind an (i), a command or a script makes it taller while it is open:
+            // downwards, by itself, and off the screen.
+            SizeChanged += (_, _) =>
+            {
+                if (_placed) MoveIntoPlace();
+            };
             if (isAdminWindow)
             {
                 Title = "PC power tools (administrator)";
@@ -51,8 +58,17 @@ namespace PcPowerTools
             ArgumentNullException.ThrowIfNull(main);
             // Owned by the main flyout: always above it. Set only now: WPF takes as owner only a window that has been shown.
             if (Owner == null) Owner = main;
+            ShowInPlace();
+        }
+
+        /// <summary>The administrator window: opens by the notification area, like the tray's flyout would.</summary>
+        public void ShowAlone() => ShowInPlace();
+
+        private void ShowInPlace()
+        {
             if (!IsVisible)
             {
+                // Off-screen first: the size it lays out to decides where it goes.
                 Left = -32000;
                 Top = -32000;
                 Show();
@@ -60,40 +76,30 @@ namespace PcPowerTools
                 {
                     MaxHeight = FlyoutPlacement.MaxHeight(workArea);
                     UpdateLayout();
-                    Point position = FlyoutPlacement.Beside(workArea, new Rect(main.Left, main.Top, main.ActualWidth, main.ActualHeight),
-                        new Size(ActualWidth, ActualHeight));
-                    Left = position.X;
-                    Top = position.Y;
+                    MoveIntoPlace();
+                    _placed = true;
                 }
             }
             Activate();
         }
 
-        /// <summary>The administrator window: opens by the notification area, like the tray's flyout would.</summary>
-        public void ShowAlone()
+        /// <summary>Beside the main flyout, or, without one (the administrator window), by the notification area.</summary>
+        private void MoveIntoPlace()
         {
-            if (!IsVisible)
-            {
-                Left = -32000;
-                Top = -32000;
-                Show();
-                if (FlyoutPlacement.TryGetAreas(this, out Rect workArea, out Rect bounds))
-                {
-                    MaxHeight = FlyoutPlacement.MaxHeight(workArea);
-                    UpdateLayout();
-                    Point position = FlyoutPlacement.Place(workArea, new Size(ActualWidth, ActualHeight),
-                        FlyoutPlacement.TrayCorner(bounds, workArea));
-                    Left = position.X;
-                    Top = position.Y;
-                }
-            }
-            Activate();
+            if (!FlyoutPlacement.TryGetAreas(this, out Rect workArea, out Rect bounds)) return;
+            var size = new Size(ActualWidth, ActualHeight);
+            Point position = Owner is { } main
+                ? FlyoutPlacement.Beside(workArea, new Rect(main.Left, main.Top, main.ActualWidth, main.ActualHeight), size)
+                : FlyoutPlacement.Place(workArea, size, FlyoutPlacement.TrayCorner(bounds, workArea));
+            Left = position.X;
+            Top = position.Y;
         }
 
         /// <summary>Hides the settings flyout (never the administrator window: that closes).</summary>
         public void HideFlyout()
         {
             if (_isAdminWindow || !IsVisible) return;
+            _placed = false;
             Hide();
             _viewModel.OnHidden();
         }

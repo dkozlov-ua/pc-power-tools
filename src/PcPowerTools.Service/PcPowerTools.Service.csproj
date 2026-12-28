@@ -22,7 +22,7 @@
     <PublishTrimmed>false</PublishTrimmed>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- package.ps1 passes the one version (PcPowerTools.csproj's) to both executables. -->
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <!-- No DOTNET_STARTUP_HOOKS: a variable of the user's must never load code into a process that runs as SYSTEM. -->
     <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
